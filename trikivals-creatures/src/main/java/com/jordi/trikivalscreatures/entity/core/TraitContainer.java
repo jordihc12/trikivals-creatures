@@ -164,8 +164,15 @@ public final class TraitContainer<E extends MobEntity> {
         return null;
     }
 
+    // Vanilla asks this many times per tick for every creature, ridden or not, so it is kept cheap: nobody on
+    // board means no controller (no trait is asked), and a plain loop instead of first() so no lambda is created
     public @Nullable LivingEntity controllingPassenger() {
-        return this.first(t -> t.controllingPassenger(this.entity));
+        if (!this.entity.hasPassengers()) return null;
+        for (CreatureTrait<E> t : this.traits) {
+            LivingEntity controller = t.controllingPassenger(this.entity);
+            if (controller != null) return controller;
+        }
+        return null;
     }
 
     public void tickControlled(PlayerEntity rider, Vec3d input) {

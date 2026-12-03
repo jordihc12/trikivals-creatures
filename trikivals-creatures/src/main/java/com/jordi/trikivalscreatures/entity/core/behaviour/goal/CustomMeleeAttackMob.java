@@ -6,4 +6,9 @@ public interface CustomMeleeAttackMob {
     int getMeleeAttackRange();
 
     boolean canPerformMeleeAttack(LivingEntity target);
+
+    /** False = never territorial right now: TerritorialTargetGoal skips its search entirely. Keep it cheap. */
+    default boolean canBeTerritorial() {
+        return true;
+    }
 }
