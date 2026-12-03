@@ -1,5 +1,9 @@
 package com.jordi.trikivalscreatures;
 
+import com.jordi.trikivalscreatures.blocks.ModBlockEntities;
+import com.jordi.trikivalscreatures.effect.ModEffects;
+import com.jordi.trikivalscreatures.network.RiderKeyPayload;
+import com.jordi.trikivalscreatures.screen.ModScreenHandlers;
 import com.jordi.trikivalscreatures.blocks.ModBlocks;
 import com.jordi.trikivalscreatures.entity.ModEntities;
 import com.jordi.trikivalscreatures.entity.pejelagarto.PejelagartoEntity;
@@ -21,12 +25,16 @@ public class TrikiValsCreatures implements ModInitializer {
 	public void onInitialize() {
 
 		LOGGER.info("Hello Fabric world!");
+        ModEffects.registerEffects();
+        RiderKeyPayload.register();
         ModEntities.registerEntities();
 
         ModItemGroups.registerItemGroups();
 
         ModBlocks.registerModBlocks();
+        ModBlockEntities.registerModBlockEntities();
         ModItems.registerModItems();
+        ModScreenHandlers.registerScreenHandlers();
         ModEntityGeneration.addSpawns();
         ModSounds.registerSounds();
 	}

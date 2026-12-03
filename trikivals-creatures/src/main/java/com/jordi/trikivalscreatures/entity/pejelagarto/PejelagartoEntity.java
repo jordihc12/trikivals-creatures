@@ -1,317 +1,201 @@
 package com.jordi.trikivalscreatures.entity.pejelagarto;
 
-import com.jordi.trikivalscreatures.TrikiValsCreatures;
+import com.jordi.trikivalscreatures.blocks.ModBlocks;
+import com.jordi.trikivalscreatures.entity.core.CreatureDefinition;
+import com.jordi.trikivalscreatures.entity.core.SoundSet;
+import com.jordi.trikivalscreatures.entity.core.TraitSpec;
+import com.jordi.trikivalscreatures.entity.core.base.ModTameableCreature;
+import com.jordi.trikivalscreatures.entity.core.behaviour.Behaviour;
+import com.jordi.trikivalscreatures.entity.core.behaviour.Behaviours;
+import com.jordi.trikivalscreatures.entity.core.trait.EffectImmunityTrait;
+import com.jordi.trikivalscreatures.entity.core.trait.EffectOnHitTrait;
+import com.jordi.trikivalscreatures.entity.core.trait.MilkableTrait;
+import com.jordi.trikivalscreatures.entity.core.trait.MoistureTrait;
+import com.jordi.trikivalscreatures.entity.core.trait.RangedProjectileTrait;
+import com.jordi.trikivalscreatures.entity.core.trait.SittableTrait;
+import com.jordi.trikivalscreatures.entity.core.trait.TameWithItemTrait;
+import com.jordi.trikivalscreatures.entity.core.trait.breeding.BreedableTrait;
+import com.jordi.trikivalscreatures.entity.core.trait.breeding.BreedingCondition;
+import com.jordi.trikivalscreatures.entity.core.trait.breeding.BreedingOutcome;
+import com.jordi.trikivalscreatures.entity.core.trait.breeding.EggLayingTrait;
+import com.jordi.trikivalscreatures.entity.core.trait.variants.VariantTrait;
 import com.jordi.trikivalscreatures.entity.ModEntities;
-import com.jordi.trikivalscreatures.entity.ai.*;
-import com.jordi.trikivalscreatures.entity.goals.IntelligenceManager;
-import com.jordi.trikivalscreatures.entity.pejelagarto.ai.*;
-import com.jordi.trikivalscreatures.entity.ai.TerritorialTargetGoal;
+import com.jordi.trikivalscreatures.entity.core.behaviour.goal.CustomMeleeAttackMob;
+import com.jordi.trikivalscreatures.entity.core.behaviour.goal.CustomRangedAttackMob;
+import com.jordi.trikivalscreatures.entity.core.anim.AnimationManager;
+import com.jordi.trikivalscreatures.entity.core.anim.AnimationRules;
+import com.jordi.trikivalscreatures.entity.core.anim.Motion;
+import com.jordi.trikivalscreatures.entity.pejelagarto.ai.PejelagartoAttackGoal;
+import com.jordi.trikivalscreatures.entity.pejelagarto.ai.PejelagartoMoveControl;
+import com.jordi.trikivalscreatures.entity.pejelagarto.ai.PejelagartoWanderInWater;
 import com.jordi.trikivalscreatures.entity.pejelagarto.anims.PejelagartoAnimation;
-import com.jordi.trikivalscreatures.entity.pejelagarto.anims.PejelagartoAnimatorManager;
 import com.jordi.trikivalscreatures.entity.pejelagarto.spit.PejelagartoSpitEntity;
 import com.jordi.trikivalscreatures.sound.ModSounds;
 import com.jordi.trikivalscreatures.utils.ModTags;
-import net.minecraft.block.Blocks;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.PotionContentsComponent;
-import net.minecraft.entity.*;
-import net.minecraft.entity.ai.control.MoveControl;
-import net.minecraft.entity.ai.goal.*;
+import net.minecraft.entity.EntityPose;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.SpawnGroup;
+import net.minecraft.entity.SpawnLocationTypes;
+import net.minecraft.entity.SpawnReason;
+import net.minecraft.entity.ai.goal.WanderAroundGoal;
 import net.minecraft.entity.ai.pathing.AmphibiousSwimNavigation;
-import net.minecraft.entity.ai.pathing.EntityNavigation;
 import net.minecraft.entity.ai.pathing.PathNodeType;
-import net.minecraft.entity.attribute.DefaultAttributeContainer;
-import net.minecraft.entity.attribute.EntityAttributeInstance;
 import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.passive.*;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.ItemUsage;
+import net.minecraft.entity.passive.AnimalEntity;
+import net.minecraft.entity.passive.TameableEntity;
 import net.minecraft.item.Items;
-import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
-import net.minecraft.storage.ReadView;
-import net.minecraft.storage.WriteView;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.Util;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.random.Random;
-import net.minecraft.world.*;
-import net.minecraft.world.biome.Biome;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldAccess;
+import net.minecraft.world.biome.BiomeKeys;
 
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
-public class PejelagartoEntity extends TameableEntity implements CustomRangedAttackMob, CustomMeleeAttackMob {
+public class PejelagartoEntity extends ModTameableCreature implements CustomRangedAttackMob, CustomMeleeAttackMob {
 
-// ANIMATION VARIABLES
-    private final PejelagartoAnimatorManager animationManager = new PejelagartoAnimatorManager();
-
-// DATA TRACKER VARIABLES
+// SYNCED DATA (must be registered here, in the concrete class)
     public static final TrackedData<Integer> VARIANT =
-        DataTracker.registerData(PejelagartoEntity.class, TrackedDataHandlerRegistry.INTEGER);
+            DataTracker.registerData(PejelagartoEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Boolean> ATTACKING =
-        DataTracker.registerData(PejelagartoEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+            DataTracker.registerData(PejelagartoEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
     private static final TrackedData<Boolean> SITTING =
             DataTracker.registerData(PejelagartoEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
 
-    private final int POISON_ATTACK_DURATION = 100; // 100 / 20 = 5 sec
+    private static final int POISON_ATTACK_DURATION = 100; // 100 / 20 = 5 sec
 
-// MOISTURE LOGIC
-    private int moisture = 0;
-    private static final int MOISTURE_MAX_THRESHOLD = 600; // 30 seconds of "charging"
-    private static final int MOISTURE_MIN_THRESHOLD = 200; // 10 seconds of "charging"
+// ANIMATIONS (first matching rule wins)
+    private static final AnimationRules<PejelagartoEntity, PejelagartoAnimation> ANIMATIONS =
+            AnimationRules.<PejelagartoEntity, PejelagartoAnimation>builder()
+                    .when(PejelagartoEntity::getIsSitting, PejelagartoAnimation.SIT)
+                    .when(PejelagartoEntity::isAttacking, PejelagartoAnimation.ATTACK)
+                    .when(Motion.falling(0.5), PejelagartoAnimation.FALL)
+                    .when(Motion.movingHorizontally(0.01).and(Motion.inWater()), PejelagartoAnimation.SWIM)
+                    .when(Motion.movingHorizontally(0.01), PejelagartoAnimation.WALK)
+                    .when(Motion.inWater(), PejelagartoAnimation.IDLE_WATER)
+                    .otherwise(PejelagartoAnimation.IDLE);
 
-    //region INITIALIZATION
+// DEFINITION: all the pieces of the Pejelagarto
+    public static final CreatureDefinition<PejelagartoEntity> DEFINITION =
+            CreatureDefinition.<PejelagartoEntity>builder("pejelagarto", PejelagartoEntity::new, SpawnGroup.CREATURE)
+                    .dimensions(0.45f, 0.2f)
+                    .attributes(() -> AnimalEntity.createMobAttributes()
+                            .add(EntityAttributes.TEMPT_RANGE, 10.0F)
+                            .add(EntityAttributes.MAX_HEALTH, 10.0F)
+                            .add(EntityAttributes.MOVEMENT_SPEED, 0.2f)
+                            .add(EntityAttributes.ATTACK_DAMAGE, 3f))
+                    .navigation(AmphibiousSwimNavigation::new)
+                    .tracked(ATTACKING, false)
+                    .traits(loadTraits())
+                    .behaviours(loadBehaviours())
+                    .sounds(SoundSet.<PejelagartoEntity>builder()
+                            .ambient(PejelagartoEntity::ambientSoundFor)
+                            .hurt(PejelagartoEntity::hurtSoundFor)
+                            .death(PejelagartoEntity::deathSoundFor)
+                            .attack(PejelagartoEntity::attackSoundFor)
+                            .build())
+                    .spawn(35, 3, 6, SpawnLocationTypes.ON_GROUND, PejelagartoEntity::canSpawn,
+                            BiomeKeys.PLAINS, BiomeKeys.JUNGLE, BiomeKeys.MUSHROOM_FIELDS, BiomeKeys.DESERT)
+                    .build();
+
+    /** Pieces (order matters for right click: bottle, sit, taming, then breeding). */
+    private static List<TraitSpec<PejelagartoEntity>> loadTraits() {
+        return List.of(
+                // Variant by biome; its attribute changes (faster jungle, tougher sand) come from VariantData
+                VariantTrait.<PejelagartoEntity, PejelagartoVariant>builder(VARIANT, PejelagartoVariant.VARIANTS)
+                        .mutation(PejelagartoVariant.ALBINO, 200) // 1 / 200 babies are albino
+                        .spec(),
+                MoistureTrait.spec(600, 200), // 30 s to charge, dehydrated below 10 s
+                // Tamed: right click with a glass bottle to get a splash potion of its poison
+                MilkableTrait.<PejelagartoEntity>builder(PejelagartoEntity::poisonFor).spec(),
+                SittableTrait.spec(SITTING),
+                TameWithItemTrait.spec(stack -> stack.isOf(Items.RABBIT), 3),
+                // Breeds with rabbit (once tamed, the taming trait above lets the rabbit through)
+                // and lays 1 egg on sand. The egg keeps the baby (variant inherited from a parent)
+                BreedableTrait.<PejelagartoEntity>builder(Items.RABBIT)
+                        .condition(BreedingCondition.notSitting())
+                        .outcome(BreedingOutcome.layEggs())
+                        .spec(),
+                EggLayingTrait.<PejelagartoEntity>builder(() -> ModBlocks.PEJELAGARTO_EGG)
+                        .eggs(1, 1)
+                        .giveUpAfter(6000, EggLayingTrait.GiveUp.DROP_EGGS) // no sand within 5 min: drops the egg
+                        .spec(),
+                // Bite: poison 1, plus the variant's poison level (pink: poison 2)
+                EffectOnHitTrait.spec(pejelagarto -> new StatusEffectInstance(StatusEffects.POISON,
+                        POISON_ATTACK_DURATION, pejelagarto.getVariant().poisonLevel())),
+                EffectImmunityTrait.spec(StatusEffects.POISON),
+                // Only albinos spit
+                RangedProjectileTrait.<PejelagartoEntity>builder(
+                                pejelagarto -> new PejelagartoSpitEntity(pejelagarto.getEntityWorld(), pejelagarto))
+                        .sound(SoundEvents.ENTITY_LLAMA_SPIT)
+                        .range(4, 40)
+                        .when(pejelagarto -> pejelagarto.getVariant() == PejelagartoVariant.ALBINO)
+                        .spec()
+        );
+    }
+
+    /** AI, highest priority first. */
+    private static List<Behaviour<PejelagartoEntity>> loadBehaviours() {
+        return List.of(
+                Behaviours.escapeDanger(2.0F, 10, 10),
+                Behaviours.rangedAttack(1, 40, 20.0F),
+                brain -> brain.addGoal(new PejelagartoAttackGoal(brain.entity(), 1, true)),
+                Behaviours.breed(1.15),
+                Behaviours.sit(),
+                // After sit: a sitting Pejelagarto waits to lay its egg until it stands up
+                Behaviours.layEggs(1.15),
+                Behaviours.followOwner(1.0, 10.0F, 2.0F),
+                Behaviours.tempt(1.15, stack -> stack.isOf(Items.RABBIT)),
+                Behaviours.followParent(1.0f),
+                // Wandering on land and going back to the water share the same priority
+                brain -> brain.addGoals(
+                        new WanderAroundGoal(brain.entity(), 1.0f),
+                        new PejelagartoWanderInWater(brain.entity(), 1.0)),
+                Behaviours.lookAtPlayers(1.0f),
+                Behaviours.lookAround(),
+                // Targets
+                Behaviours.revenge(),
+                Behaviours.territorial(20, 20)
+        );
+    }
+
+    private final AnimationManager<PejelagartoEntity, PejelagartoAnimation> animationManager =
+            new AnimationManager<>(this, PejelagartoAnimation.class, ANIMATIONS);
+
     public PejelagartoEntity(EntityType<? extends TameableEntity> entityType, World world) {
         super(entityType, world);
         this.setPathfindingPenalty(PathNodeType.WATER, 4.0F);
         this.moveControl = new PejelagartoMoveControl(this);
     }
 
-    public static DefaultAttributeContainer.Builder createPejelagartoAttributes() {
-        return AnimalEntity.createMobAttributes()
-                .add(EntityAttributes.TEMPT_RANGE, 10.0F)
-                .add(EntityAttributes.MAX_HEALTH, 10.0F)
-                .add(EntityAttributes.MOVEMENT_SPEED, 0.2f)
-                .add(EntityAttributes.ATTACK_DAMAGE, 3f);
-    }
-
-    private void setCustomEntityAttributes() {
-        //Modifying base attribute values of specific variants
-        switch (getVariant()) {
-            case JUNGLE -> {
-                double speedBaseValue = this.getAttributeBaseValue(EntityAttributes.MOVEMENT_SPEED);
-                EntityAttributeInstance speedAttr = this.getAttributeInstance(EntityAttributes.MOVEMENT_SPEED);
-                if(speedAttr != null) {
-                    speedAttr.setBaseValue(speedBaseValue * 1.2F);
-                }
-            }
-            case SAND -> {
-                double attackBaseValue = this.getAttributeBaseValue(EntityAttributes.ATTACK_DAMAGE);
-                EntityAttributeInstance attackAttr = this.getAttributeInstance(EntityAttributes.ATTACK_DAMAGE);
-                if(attackAttr != null) {
-                    attackAttr.setBaseValue(attackBaseValue * 1.2F);
-                }
-
-                double healthBaseValue = this.getAttributeBaseValue(EntityAttributes.MAX_HEALTH);
-                EntityAttributeInstance healthAttr = this.getAttributeInstance(EntityAttributes.MAX_HEALTH);
-                if(healthAttr != null) {
-                    healthAttr.setBaseValue(healthBaseValue * 2.0F);
-                }
-            }
-        }
-    }
-
-    @Override
-    public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason,
-                                 @Nullable EntityData entityData) {
-        RegistryKey<Biome> biome = world.getBiome(this.getBlockPos()).getKey().orElseGet(null);
-        PejelagartoVariant thisVariant;
-        if(biome != null) {
-            List<PejelagartoVariant> possibleVariants = new java.util.ArrayList<>(Collections.emptyList());
-            List.of(PejelagartoVariant.values()).forEach(variant -> {
-                RegistryKey<Biome>[] biomeKeys = variant.getSpawnBiomes();
-
-                //Variant cannot spawn in any biome. Returning!!
-                if(biomeKeys == null) {
-                    return;
-                }
-
-                //Variant can spawn in any biome. Adding as possible variant and returning
-                if(biomeKeys.length == 0) {
-                    possibleVariants.add(variant);
-                    return;
-                }
-
-                // Variant spawn in specific biomes. Check if current biome is one of those specific biomes.
-                if(Arrays.stream(biomeKeys).anyMatch(biomeRegistryKey -> biomeRegistryKey == biome)) {
-                    possibleVariants.add(variant);
-                }
-            });
-
-            thisVariant = Util.getRandom(possibleVariants, this.random);
-        }
-        else {
-            TrikiValsCreatures.LogStringWarning(this, "No biome detected. Spawning random variant");
-
-            thisVariant = Util.getRandom(PejelagartoVariant.values(), this.random);
-        }
-        this.setVariant(thisVariant);
-        this.setCustomEntityAttributes();
-
-        return super.initialize(world, difficulty, spawnReason, entityData);
-    }
-
+//region UNIQUE RULES
     public static boolean canSpawn(EntityType<PejelagartoEntity> entity, WorldAccess world, SpawnReason spawnReason, BlockPos pos, Random random) {
         return world.getBlockState(pos.down()).isIn(ModTags.Blocks.PEJELAGARTO_SPAWNABLE_ON) && isLightLevelValidForNaturalSpawn(world, pos);
     }
-//endregion
 
-//region DATA TRACKER
-    @Override
-    protected void initDataTracker(DataTracker.Builder builder) {
-        super.initDataTracker(builder);
-        builder.add(VARIANT, 0);
-        builder.add(ATTACKING, false);
-        builder.add(SITTING, false);
+    // Poison collected with a bottle: stronger for adults, plus the variant's poison level
+    private static StatusEffectInstance poisonFor(PejelagartoEntity entity) {
+        int level = entity.getVariant().poisonLevel();
+        return entity.isBaby()
+                ? new StatusEffectInstance(StatusEffects.POISON, 100, level)
+                : new StatusEffectInstance(StatusEffects.POISON, 300, level + 1);
     }
 
-    @Override
-    protected void writeCustomData(WriteView view) {
-        super.writeCustomData(view);
-        view.putInt("Variant", this.getTypeVariant());
-        view.putInt("Moisture", this.moisture);
-    }
-
-    @Override
-    protected void readCustomData(ReadView view) {
-        super.readCustomData(view);
-        this.dataTracker.set(VARIANT, view.getInt("Variant", 0));
-        this.dataTracker.set(SITTING, this.isSitting());
-        this.moisture = view.getInt("Moisture", 0);
-    }
-//endregion
-
-//region ANIMATIONS
-    @Override
-    protected void updateLimbs(float posDelta) {
-        float f = (this.getPose() == EntityPose.STANDING) ? Math.min(posDelta * 6.0F, 1.0F) : 0;
-        this.limbAnimator.updateLimbs(f, 0.2F, this.isBaby() ? 3.0F : 1.0F);
-    }
-
-    public final PejelagartoAnimatorManager getAnimationManager() {
-        return animationManager;
-    }
-
-    private void updatePejelagartoAnimations() {
-        //Update active animation
-        animationManager.updateActiveAnimation(this);
-
-        //Global animations update
-        animationManager.updateAnimations(this.age);
-
-        //Stop Attack animation if it's not running
-        if(!this.isAttacking()) animationManager.stopAnimation(PejelagartoAnimation.ATTACK);
-    }
-//endregion
-
-//region UPDATE
-    @Override
-    public ActionResult interactMob(PlayerEntity player, Hand hand) {
-        ItemStack itemStack = player.getStackInHand(hand);
-        if(this.isTamed()) {
-            if (itemStack.isOf(Items.GLASS_BOTTLE)) {
-                player.playSound(SoundEvents.ITEM_BOTTLE_FILL, 1.0F, 1.0F);
-
-                ItemStack poisonPotion = Items.SPLASH_POTION.getDefaultStack();
-                PotionContentsComponent potionEffectComponent = PotionContentsComponent.DEFAULT.with(getStatusEffectInstance());
-                poisonPotion.set(DataComponentTypes.POTION_CONTENTS, potionEffectComponent);
-
-                ItemStack itemStack2 = ItemUsage.exchangeStack(itemStack, player, poisonPotion);
-                player.setStackInHand(hand, itemStack2);
-
-                return ActionResult.SUCCESS;
-            }
-            else if(itemStack.isEmpty()) {
-                this.setSitting(!this.isSitting());
-                return ActionResult.SUCCESS;
-            }
-        }
-        else {
-            if(!this.getEntityWorld().isClient() && itemStack.isOf(Items.RABBIT)) {
-                itemStack.decrementUnlessCreative(1, player);
-                this.tryTame(player);
-                return ActionResult.SUCCESS_SERVER;
-            }
-        }
-
-        return super.interactMob(player, hand);
-    }
-
-    private void tryTame(PlayerEntity player) {
-        if (this.random.nextInt(3) == 0) {
-            this.setTamedBy(player);
-            this.navigation.stop();
-            this.setTarget(null);
-            this.getEntityWorld().sendEntityStatus(this, EntityStatuses.ADD_POSITIVE_PLAYER_REACTION_PARTICLES);
-        } else {
-            this.getEntityWorld().sendEntityStatus(this, EntityStatuses.ADD_NEGATIVE_PLAYER_REACTION_PARTICLES);
-        }
-    }
-
-    private @NotNull StatusEffectInstance getStatusEffectInstance() {
-        StatusEffectInstance customEffect;
-        if(isBaby()) {
-            customEffect = new StatusEffectInstance(
-                    StatusEffects.POISON,
-                    100,
-                    (getVariant() == PejelagartoVariant.PINK) ? 1 : 0
-            );
-        }
-        else {
-            customEffect = new StatusEffectInstance(
-                    StatusEffects.POISON,
-                    300,
-                    (getVariant() == PejelagartoVariant.PINK) ? 2 : 1
-            );
-        }
-        return customEffect;
-    }
-
-    @Override
-    public void tick() {
-        super.tick();
-
-        //Client update
-        if(this.getEntityWorld().isClient()) {
-            updatePejelagartoAnimations();
-        }
-        //Server update
-        else {
-            if(this.isTouchingWater()) {
-                // Gain moisture
-                if (this.moisture < MOISTURE_MAX_THRESHOLD) moisture++;
-            } else {
-                // Slowly lose moisture while on land
-                if (moisture > 0) moisture--;
-            }
-        }
-    }
-
-    public boolean isDehydrated() {
-        return this.moisture <= MOISTURE_MIN_THRESHOLD;
-    }
-
-    public boolean isFullyHydrated() {
-        return this.moisture >= MOISTURE_MAX_THRESHOLD;
-    }
-//endregion
-
-//region BREEDING
-    @Override
-    public boolean isBreedingItem(ItemStack stack) {
-        return stack.isOf(Items.RABBIT);
-    }
-
+    /** Baby hatched from an egg placed by hand (no saved baby inside): the egg's variant, with the mutation chance. */
     public static PejelagartoEntity createNewChild(ServerWorld world, Vec3d pos, PejelagartoVariant variant) {
         PejelagartoEntity baby = ModEntities.PEJELAGARTO.create(world, SpawnReason.BREEDING);
-        if(baby != null) {
+        if (baby != null) {
             baby.setBaby(true);
             baby.refreshPositionAndAngles(
                     pos.getX(),
@@ -319,150 +203,15 @@ public class PejelagartoEntity extends TameableEntity implements CustomRangedAtt
                     pos.getZ(),
                     MathHelper.wrapDegrees(world.random.nextFloat() * 360.0F),
                     0.0F);
-
-            // 1 / 200 possibility of baby being albino
-            baby.setVariant((baby.random.nextInt(200) == 0) ? PejelagartoVariant.ALBINO : variant);
-            baby.setCustomEntityAttributes();
+            baby.variants().assignWithMutation(variant);
         }
         return baby;
     }
 
     @Override
-    public @Nullable PassiveEntity createChild(ServerWorld world, PassiveEntity entity) {
-        return ModEntities.PEJELAGARTO.create(world, SpawnReason.BREEDING);
-    }
-//endregion
-
-//region SOUNDS
-    @Override
-    protected @Nullable SoundEvent getAmbientSound() {
-        if(ModSounds.checkEasterEggSound(this)) {
-            return ModSounds.EASTER_EGG_AMBIENT;
-        }
-
-        return switch (this.getVariant()) {
-            case PINK -> PejelagartoSounds.PEJELAGARTO_IDLE_SOUND_PINK;
-            case ALBINO -> PejelagartoSounds.PEJELAGARTO_IDLE_SOUND_ALBINO;
-            case PLAINS, JUNGLE, SAND -> PejelagartoSounds.PEJELAGARTO_IDLE_SOUND;
-        };
-    }
-
-    @Override
-    protected @Nullable SoundEvent getHurtSound(DamageSource source) {
-        return switch (this.getVariant()) {
-            case PINK -> PejelagartoSounds.PEJELAGARTO_HURT_SOUND_PINK;
-            case ALBINO -> PejelagartoSounds.PEJELAGARTO_HURT_SOUND_ALBINO;
-            case PLAINS, JUNGLE, SAND -> PejelagartoSounds.PEJELAGARTO_HURT_SOUND;
-        };
-    }
-
-    @Override
-    protected @Nullable SoundEvent getDeathSound() {
-        if(ModSounds.checkEasterEggSound(this)) {
-            return ModSounds.EASTER_EGG_DEATH;
-        }
-
-        return switch (this.getVariant()) {
-            case PINK -> PejelagartoSounds.PEJELAGARTO_DEATH_SOUND_PINK;
-            case ALBINO -> PejelagartoSounds.PEJELAGARTO_DEATH_SOUND_ALBINO;
-            case PLAINS, JUNGLE, SAND -> PejelagartoSounds.PEJELAGARTO_DEATH_SOUND;
-        };
-    }
-
-    public void playAttackSound() {
-        this.playSound(this.getAttackSound(), 1.0F, (this.random.nextFloat() - this.random.nextFloat()) * 0.2F + 1.0F);
-    }
-
-    private @Nullable SoundEvent getAttackSound() {
-        return switch (this.getVariant()) {
-            case PINK -> PejelagartoSounds.PEJELAGARTO_ATTACK_SOUND_PINK;
-            case ALBINO -> PejelagartoSounds.PEJELAGARTO_ATTACK_SOUND_ALBINO;
-            case PLAINS, JUNGLE, SAND -> PejelagartoSounds.PEJELAGARTO_ATTACK_SOUND;
-        };
-    }
-//endregion
-
-//region VARIANT
-    public PejelagartoVariant getVariant() {
-        return PejelagartoVariant.byId(this.getTypeVariant() & 255);
-    }
-
-    private int getTypeVariant() {
-        return this.dataTracker.get(VARIANT);
-    }
-
-    private void setVariant(PejelagartoVariant variant) {
-        this.dataTracker.set(VARIANT, variant.getId() & 255);
-    }
-//endregion
-
-//region INTELLIGENCE
-    @Override
-    protected EntityNavigation createNavigation(World world) {
-        return new AmphibiousSwimNavigation(this, world);
-    }
-
-    @Override
-    protected void initGoals() {
-        // INTELLIGENCE
-        IntelligenceManager.setGoals(this, PejelagartoIntelligenceManager::new);
-    }
-
-//region Attack Logic
-    public void setAttacking(boolean attacking) {
-        this.dataTracker.set(ATTACKING, attacking);
-    }
-
-    public boolean isAttacking() {
-        return this.dataTracker.get(ATTACKING);
-    }
-
-    @Override
-    public boolean tryAttack(ServerWorld world, Entity target) {
-        if(!super.tryAttack(world, target)) {
-            return false;
-        }
-        else {
-            if(target instanceof LivingEntity) {
-                StatusEffectInstance customEffect = new StatusEffectInstance(
-                        StatusEffects.POISON,
-                        POISON_ATTACK_DURATION,
-                        (getVariant() == PejelagartoVariant.PINK) ? 1 : 0
-                        //If variant is pink: poison 2. If other variants poison 1
-                );
-                ((LivingEntity)target).addStatusEffect(customEffect, this);
-            }
-            return true;
-        }
-    }
-
-    @Override
-    public void shootAt(LivingEntity target, float pullProgress) {
-        this.spitAt(target);
-    }
-
-    private void spitAt(LivingEntity target) {
-        PejelagartoSpitEntity pejelagartoSpitEntity = new PejelagartoSpitEntity(this.getEntityWorld(), this);
-        double d = target.getX() - this.getX();
-        double e = target.getBodyY(0.3333333333333333) - pejelagartoSpitEntity.getY();
-        double f = target.getZ() - this.getZ();
-        double g = Math.sqrt(d * d + f * f) * 0.2F;
-        pejelagartoSpitEntity.setVelocity(d, e + g, f, 1.5F, 10.0F);
-        if (!this.isSilent()) {
-            this.getEntityWorld()
-                    .playSound(
-                            null,
-                            this.getX(),
-                            this.getY(),
-                            this.getZ(),
-                            SoundEvents.ENTITY_LLAMA_SPIT,
-                            this.getSoundCategory(),
-                            1.0F,
-                            1.0F + (this.random.nextFloat() - this.random.nextFloat()) * 0.2F
-                    );
-        }
-
-        this.getEntityWorld().spawnEntity(pejelagartoSpitEntity);
+    protected void updateLimbs(float posDelta) {
+        float f = (this.getPose() == EntityPose.STANDING) ? Math.min(posDelta * 6.0F, 1.0F) : 0;
+        this.limbAnimator.updateLimbs(f, 0.2F, this.isBaby() ? 3.0F : 1.0F);
     }
 
     @Override
@@ -474,36 +223,110 @@ public class PejelagartoEntity extends TameableEntity implements CustomRangedAtt
     public boolean canPerformMeleeAttack(LivingEntity target) {
         return this.getVariant() != PejelagartoVariant.PLAINS && target != null && !(target instanceof PejelagartoEntity);
     }
+//endregion
+
+//region SOUNDS
+    private static SoundEvent ambientSoundFor(PejelagartoEntity entity) {
+        if (ModSounds.checkEasterEggSound(entity)) {
+            return ModSounds.EASTER_EGG_AMBIENT;
+        }
+        return switch (entity.getVariant()) {
+            case PINK -> PejelagartoSounds.PEJELAGARTO_IDLE_SOUND_PINK;
+            case ALBINO -> PejelagartoSounds.PEJELAGARTO_IDLE_SOUND_ALBINO;
+            case PLAINS, JUNGLE, SAND -> PejelagartoSounds.PEJELAGARTO_IDLE_SOUND;
+        };
+    }
+
+    private static SoundEvent hurtSoundFor(PejelagartoEntity entity) {
+        return switch (entity.getVariant()) {
+            case PINK -> PejelagartoSounds.PEJELAGARTO_HURT_SOUND_PINK;
+            case ALBINO -> PejelagartoSounds.PEJELAGARTO_HURT_SOUND_ALBINO;
+            case PLAINS, JUNGLE, SAND -> PejelagartoSounds.PEJELAGARTO_HURT_SOUND;
+        };
+    }
+
+    private static SoundEvent deathSoundFor(PejelagartoEntity entity) {
+        if (ModSounds.checkEasterEggSound(entity)) {
+            return ModSounds.EASTER_EGG_DEATH;
+        }
+        return switch (entity.getVariant()) {
+            case PINK -> PejelagartoSounds.PEJELAGARTO_DEATH_SOUND_PINK;
+            case ALBINO -> PejelagartoSounds.PEJELAGARTO_DEATH_SOUND_ALBINO;
+            case PLAINS, JUNGLE, SAND -> PejelagartoSounds.PEJELAGARTO_DEATH_SOUND;
+        };
+    }
+
+    private static SoundEvent attackSoundFor(PejelagartoEntity entity) {
+        return switch (entity.getVariant()) {
+            case PINK -> PejelagartoSounds.PEJELAGARTO_ATTACK_SOUND_PINK;
+            case ALBINO -> PejelagartoSounds.PEJELAGARTO_ATTACK_SOUND_ALBINO;
+            case PLAINS, JUNGLE, SAND -> PejelagartoSounds.PEJELAGARTO_ATTACK_SOUND;
+        };
+    }
+//endregion
+
+//region ACCESSORS (used by goals, renderer, egg block)
+    @Override
+    public AnimationManager<PejelagartoEntity, PejelagartoAnimation> getAnimationManager() {
+        return this.animationManager;
+    }
+
+    @SuppressWarnings("unchecked")
+    private VariantTrait<PejelagartoEntity, PejelagartoVariant> variants() {
+        return this.trait(VariantTrait.class);
+    }
+
+    public PejelagartoVariant getVariant() {
+        return this.variants().getVariant();
+    }
+
+    public boolean isDehydrated() {
+        return this.trait(MoistureTrait.class).isDehydrated();
+    }
+
+    public boolean isFullyHydrated() {
+        return this.trait(MoistureTrait.class).isFullyHydrated();
+    }
+
+    /** Synced sitting state (for the sit animation). */
+    public boolean getIsSitting() {
+        return this.trait(SittableTrait.class).isSitting();
+    }
+
+    // Own synced flag, read by the animations (also replaces the vanilla "attacking" flag)
+    public void setAttacking(boolean attacking) {
+        this.dataTracker.set(ATTACKING, attacking);
+    }
+
+    public boolean isAttacking() {
+        return this.dataTracker.get(ATTACKING);
+    }
+//endregion
+
+//region RANGED ATTACK (forwarded to RangedProjectileTrait)
+    @SuppressWarnings("unchecked")
+    private RangedProjectileTrait<PejelagartoEntity> ranged() {
+        return this.trait(RangedProjectileTrait.class);
+    }
+
+    @Override
+    public void shootAt(LivingEntity target, float pullProgress) {
+        this.ranged().shoot(this, target);
+    }
 
     @Override
     public int getRangeAggroMaxAttackRange() {
-        return 40;
+        return this.ranged().getMaxRange();
     }
 
     @Override
     public int getRangeAggroMinAttackRange() {
-        return 4;
+        return this.ranged().getMinRange();
     }
 
     @Override
     public boolean canPerformRangedAttack() {
-        return this.getVariant() == PejelagartoVariant.ALBINO;
+        return this.ranged().canShoot(this);
     }
 //endregion
-
-//endregion
-    public boolean getIsSitting() {
-        return this.dataTracker.get(SITTING);
-    }
-
-    @Override
-    public void setSitting(boolean sitting) {
-        super.setSitting(sitting);
-        this.dataTracker.set(SITTING, sitting);
-    }
-
-    @Override
-    public boolean canHaveStatusEffect(StatusEffectInstance effect) {
-        return effect.getEffectType() != StatusEffects.POISON && super.canHaveStatusEffect(effect);
-    }
 }

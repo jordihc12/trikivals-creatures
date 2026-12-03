@@ -12,6 +12,14 @@ base {
 
 loom {
     accessWidenerPath = file("src/main/resources/trikivals-creatures.accesswidener")
+    runs {
+        client2 {
+            client()
+            configName = "Minecraft Client 2"
+            runDir = "run2"
+            programArgs "--username", "Player2"
+        }
+    }
 }
 
 repositories {

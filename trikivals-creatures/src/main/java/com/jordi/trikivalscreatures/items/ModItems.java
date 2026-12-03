@@ -39,6 +39,12 @@ public class ModItems {
             settings -> new DracoPezBucketItem(ModEntities.DRACOPEZ, Fluids.WATER, SoundEvents.ITEM_BUCKET_EMPTY_FISH,
                     settings.maxCount(1).component(DataComponentTypes.BUCKET_ENTITY_DATA, NbtComponent.DEFAULT)));
 
+    // Storage upgrades for StorageMountTrait creatures. DEBUG tiers (vanilla book textures), real ones may come later
+    public static final Item DEBUG_STORAGE_UPGRADE_1 = registerItem("debug_storage_upgrade_1",
+            settings -> new StorageUpgradeItem(1, settings.maxCount(16)));
+    public static final Item DEBUG_STORAGE_UPGRADE_2 = registerItem("debug_storage_upgrade_2",
+            settings -> new StorageUpgradeItem(2, settings.maxCount(16)));
+
     private static void addItemsToSpawnEggsItemGroup(FabricItemGroupEntries entries) {
         entries.add(PEJELAGARTO_SPAWN_EGG);
         entries.add(DRACOPEZ_SPAWN_EGG);

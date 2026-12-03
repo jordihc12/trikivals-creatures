@@ -2,7 +2,6 @@ package com.jordi.trikivalscreatures.entity.dracopez.render;
 
 import com.jordi.trikivalscreatures.TrikiValsCreatures;
 import com.jordi.trikivalscreatures.entity.dracopez.DracoPezEntity;
-import com.jordi.trikivalscreatures.entity.dracopez.anims.DracoPezAnimatorManager;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.render.entity.MobEntityRenderer;
 import net.minecraft.util.Identifier;
@@ -34,11 +33,7 @@ public class DracoPezRenderer extends MobEntityRenderer<DracoPezEntity, DracoPez
     public void updateRenderState(DracoPezEntity entity, DracoPezRenderState state, float tickDelta) {
         super.updateRenderState(entity, state, tickDelta);
 
-        DracoPezAnimatorManager manager = entity.getAnimationManager();
-        var activeAnimation = manager.getActiveAnim();
-        state.activeAnimation = activeAnimation;
-        state.activeAnimationState.copyFrom(manager.getAnimationStateFor(activeAnimation));
-
+        state.copyAnimation(entity.getAnimationManager());
         state.finColor = ColorHelper.fullAlpha(entity.getFinColor().getEntityColor());
     }
 }

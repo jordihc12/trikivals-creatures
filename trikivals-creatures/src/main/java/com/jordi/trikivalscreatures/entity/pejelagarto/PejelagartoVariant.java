@@ -1,102 +1,45 @@
-
 package com.jordi.trikivalscreatures.entity.pejelagarto;
 
+import com.jordi.trikivalscreatures.entity.core.trait.CreatureVariant;
+import com.jordi.trikivalscreatures.entity.core.trait.variants.VariantData;
+import com.jordi.trikivalscreatures.entity.core.trait.variants.Variants;
 import com.mojang.serialization.Codec;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.util.StringIdentifiable;
-import net.minecraft.world.biome.Biome;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.world.biome.BiomeKeys;
-import org.jetbrains.annotations.Nullable;
 
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.Objects;
+/**
+ * Pejelagarto variants. Common data (name, saved id, size, spawn biomes, attribute changes) is in
+ * each VariantData; the poison level is Pejelagarto-specific data.
+ * Never change a name or id once released: they are saved in worlds, eggs and item models.
+ */
+public enum PejelagartoVariant implements CreatureVariant {
+    PLAINS(VariantData.of("plains", 0).anyBiome(), 0),
+    JUNGLE(VariantData.of("jungle", 1).biomes(BiomeKeys.JUNGLE)
+            .attribute(EntityAttributes.MOVEMENT_SPEED, 1.2), 0),
+    PINK(VariantData.of("pink", 2).size(0.8F).biomes(BiomeKeys.MUSHROOM_FIELDS), 1),
+    SAND(VariantData.of("sand", 3).biomes(BiomeKeys.DESERT)
+            .attribute(EntityAttributes.ATTACK_DAMAGE, 1.2)
+            .attribute(EntityAttributes.MAX_HEALTH, 2.0), 0),
+    ALBINO(VariantData.of("albino", 4).size(2.0F).neverSpawns(), 0); // only born as a rare mutation
 
-@SuppressWarnings("unchecked")
-public enum PejelagartoVariant implements StringIdentifiable {
-    PLAINS(
-        "plains",
-        0,
-        1.0F
-    ),
-    JUNGLE(
-        "jungle",
-        1,
-        1.0F,
-        new RegistryKey[]{BiomeKeys.JUNGLE}
-    ),
-    PINK(
-        "pink",
-        2,
-        0.8F,
-        new RegistryKey[] {BiomeKeys.MUSHROOM_FIELDS}
-    ),
-    SAND(
-        "sand",
-        3,
-        1.0F,
-        new RegistryKey[] {BiomeKeys.DESERT}
-    ),
-    ALBINO(
-        "albino",
-        4,
-        2.0F,
-        null
-    );
+    public static final Variants<PejelagartoVariant> VARIANTS = Variants.of(PejelagartoVariant.class);
+    public static final Codec<PejelagartoVariant> CODEC = VARIANTS.codec();
 
-    public static final Codec<PejelagartoVariant> CODEC = StringIdentifiable.createCodec(PejelagartoVariant::values);
+    private final VariantData data;
+    private final int poisonLevel;
 
-    private static final PejelagartoVariant[] BY_ID = Arrays.stream(values()).sorted(
-            Comparator.comparingInt(PejelagartoVariant::getId)).toArray(PejelagartoVariant[]::new);
-    private final int id;
-
-    private final float size;
-
-    // List of biomes where each variant spawn. Can have 3 values:
-    // - biomes = new RegistryKey[]{ BiomeKeys.BIOME_1, BiomeKeys.BIOME_2, ... } -> variant can spawn in any biome present in the list
-    // - biomes = new RegistryKey[]{} -> variant can spawn in any biome the entity spawns
-    // - biomes = null -> variant cannot spawn in any biome
-    private RegistryKey<Biome>[] biomes = new RegistryKey[]{};
-    private final String name;
-
-    PejelagartoVariant(String name, int id, float size) {
-        this.id = id;
-        this.name = name;
-        this.size = size;
-    }
-
-    PejelagartoVariant(String name, int id, float size, RegistryKey<Biome>[] biomes) {
-        this.name = name;
-        this.id = id;
-        this.size = size;
-        this.biomes = biomes;
-    }
-
-    public RegistryKey<Biome>[] getSpawnBiomes() {
-        return this.biomes;
-    }
-
-    public int getId() {
-        return this.id;
-    }
-
-    public static PejelagartoVariant byId(int id) {
-        return BY_ID[id % BY_ID.length];
-    }
-
-    public static @Nullable PejelagartoVariant byName(String name) {
-        for (var variant : BY_ID) {
-            if(Objects.equals(variant.name, name)) return variant;
-        }
-        return null;
-    }
-
-    public float getVariantSize() {
-        return size;
+    PejelagartoVariant(VariantData.Builder data, int poisonLevel) {
+        this.data = data.build();
+        this.poisonLevel = poisonLevel;
     }
 
     @Override
-    public String asString() {
-        return name;
+    public VariantData data() {
+        return this.data;
+    }
+
+    /** Extra poison amplifier of this variant (0 = normal, 1 = one level stronger). */
+    public int poisonLevel() {
+        return this.poisonLevel;
     }
 }

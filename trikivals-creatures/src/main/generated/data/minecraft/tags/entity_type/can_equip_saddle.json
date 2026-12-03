@@ -1,5 +1,10 @@
 {
   "values": [
-    "trikivals-creatures:palgaster"
+    "trikivals-creatures:palgaster",
+    "trikivals-creatures:climbing_test",
+    "trikivals-creatures:flying_test",
+    "trikivals-creatures:mount_test",
+    "trikivals-creatures:bucking_test",
+    "trikivals-creatures:storage_test"
   ]
 }

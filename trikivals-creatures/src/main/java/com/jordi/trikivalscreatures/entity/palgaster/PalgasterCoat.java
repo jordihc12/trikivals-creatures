@@ -1,26 +1,31 @@
 package com.jordi.trikivalscreatures.entity.palgaster;
 
-/** Coat colours of the Palgaster (texture: textures/entity/palgaster/palgaster_<id>.png). */
-public enum PalgasterCoat {
-    BLANCO("blanco"),
-    TORDO("tordo"),
-    ALAZAN("alazan"),
-    CASTANO("castano"),
-    NEGRO("negro"),
-    PALOMINO("palomino");
+import com.jordi.trikivalscreatures.entity.core.trait.CreatureVariant;
+import com.jordi.trikivalscreatures.entity.core.trait.variants.VariantData;
+import com.jordi.trikivalscreatures.entity.core.trait.variants.Variants;
 
-    private final String id;
+/**
+ * Coat colours of the Palgaster (texture: textures/entity/palgaster/palgaster_<name>.png).
+ * Every coat can appear anywhere. Never change a name or id once released.
+ */
+public enum PalgasterCoat implements CreatureVariant {
+    BLANCO(VariantData.of("blanco", 0)),
+    TORDO(VariantData.of("tordo", 1)),
+    ALAZAN(VariantData.of("alazan", 2)),
+    CASTANO(VariantData.of("castano", 3)),
+    NEGRO(VariantData.of("negro", 4)),
+    PALOMINO(VariantData.of("palomino", 5));
 
-    PalgasterCoat(String id) {
-        this.id = id;
+    public static final Variants<PalgasterCoat> VARIANTS = Variants.of(PalgasterCoat.class);
+
+    private final VariantData data;
+
+    PalgasterCoat(VariantData.Builder data) {
+        this.data = data.build();
     }
 
-    public String getId() {
-        return id;
-    }
-
-    public static PalgasterCoat byIndex(int index) {
-        PalgasterCoat[] values = values();
-        return values[Math.floorMod(index, values.length)];
+    @Override
+    public VariantData data() {
+        return this.data;
     }
 }

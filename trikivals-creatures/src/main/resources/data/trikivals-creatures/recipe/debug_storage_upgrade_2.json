@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "U": "trikivals-creatures:debug_storage_upgrade_1",
+    "G": "minecraft:gold_ingot"
+  },
+  "pattern": [
+    "GGG",
+    "GUG",
+    "GGG"
+  ],
+  "result": {
+    "count": 1,
+    "id": "trikivals-creatures:debug_storage_upgrade_2"
+  }
+}

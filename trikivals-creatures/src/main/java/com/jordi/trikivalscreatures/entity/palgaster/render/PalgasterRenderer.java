@@ -1,8 +1,9 @@
 package com.jordi.trikivalscreatures.entity.palgaster.render;
 
 import com.jordi.trikivalscreatures.TrikiValsCreatures;
+import com.jordi.trikivalscreatures.entity.core.client.VariantTextures;
 import com.jordi.trikivalscreatures.entity.palgaster.PalgasterCoat;
-import com.jordi.trikivalscreatures.entity.palgaster.PalgasterEntity;
+import com.jordi.trikivalscreatures.entity.palgaster.PalgasterLook;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.render.OverlayTexture;
@@ -14,30 +15,24 @@ import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.render.state.CameraRenderState;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 import org.joml.Quaternionf;
 
-import java.util.EnumMap;
-import java.util.Map;
-
 /**
  * Draws the Palgaster mesh (exported from Palgaster.bbmodel) directly with its bones and animations.
  * The mesh is loaded once and shared, so many Palgasters only cost the vertex upload each frame.
+ * Works for any creature that provides the {@link PalgasterLook} (coat, saddle, animation), whatever its base.
  */
 @Environment(EnvType.CLIENT)
-public class PalgasterRenderer extends EntityRenderer<PalgasterEntity, PalgasterRenderState> {
-    private static final Map<PalgasterCoat, Identifier> TEXTURES = new EnumMap<>(PalgasterCoat.class);
+public class PalgasterRenderer<T extends LivingEntity & PalgasterLook> extends EntityRenderer<T, PalgasterRenderState> {
+    // One texture per coat, by name: textures/entity/palgaster/palgaster_<coat>.png
+    private static final VariantTextures<PalgasterCoat> TEXTURES =
+            VariantTextures.of(PalgasterCoat.class, "textures/entity/palgaster/palgaster_%s.png");
     private static final Identifier SADDLE_TEXTURE =
             Identifier.of(TrikiValsCreatures.MOD_ID, "textures/entity/palgaster/palgaster_saddle.png");
-
-    static {
-        for (PalgasterCoat coat : PalgasterCoat.values()) {
-            TEXTURES.put(coat, Identifier.of(TrikiValsCreatures.MOD_ID,
-                    "textures/entity/palgaster/palgaster_" + coat.getId() + ".png"));
-        }
-    }
 
     public PalgasterRenderer(EntityRendererFactory.Context context) {
         super(context);
@@ -51,14 +46,14 @@ public class PalgasterRenderer extends EntityRenderer<PalgasterEntity, Palgaster
     }
 
     @Override
-    public void updateRenderState(PalgasterEntity entity, PalgasterRenderState state, float tickDelta) {
+    public void updateRenderState(T entity, PalgasterRenderState state, float tickDelta) {
         super.updateRenderState(entity, state, tickDelta);
         state.bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, entity.lastBodyYaw, entity.bodyYaw);
         state.coat = entity.getCoat();
-        state.saddled = entity.hasSaddleEquipped();
+        state.saddled = entity.showsSaddle();
         state.hurt = entity.hurtTime > 0 || entity.deathTime > 0;
-        state.animation = entity.getClientAnimation();
-        state.animationTime = entity.getClientAnimationTime(tickDelta);
+        state.animation = entity.getPalgasterAnimator().animation();
+        state.animationTime = entity.getPalgasterAnimator().animationTime(entity, tickDelta);
         state.deathTime = entity.deathTime > 0 ? entity.deathTime + tickDelta : 0f;
     }
 

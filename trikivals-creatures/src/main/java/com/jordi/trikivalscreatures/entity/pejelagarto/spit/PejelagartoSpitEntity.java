@@ -2,7 +2,6 @@ package com.jordi.trikivalscreatures.entity.pejelagarto.spit;
 
 import com.jordi.trikivalscreatures.entity.ModEntities;
 import com.jordi.trikivalscreatures.entity.pejelagarto.PejelagartoEntity;
-import net.minecraft.block.AbstractBlock;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
@@ -23,6 +22,8 @@ import net.minecraft.world.World;
 
 public class PejelagartoSpitEntity extends ProjectileEntity {
     private final int POISON_ATTACK_DURATION = 300;
+    private static final float AIR_DRAG = 0.99F;
+    private static final float WATER_DRAG = 0.9F;
 
     public PejelagartoSpitEntity(EntityType<? extends PejelagartoSpitEntity> entityEntityType, World world) {
         super(entityEntityType, world);
@@ -48,12 +49,13 @@ public class PejelagartoSpitEntity extends ProjectileEntity {
         double e = this.getY() + vec3d.y;
         double f = this.getZ() + vec3d.z;
         this.updateRotation();
-        if (this.getEntityWorld().getStatesInBox(this.getBoundingBox()).noneMatch(AbstractBlock.AbstractBlockState::isAir)) {
-            this.discard();
-        } else if (this.isTouchingWater()) {
+        // Gone only when stuck inside solid blocks. Water doesn't stop it (an amphibian can spit from
+        // the water), it only slows it down more than air.
+        if (this.getEntityWorld().getStatesInBox(this.getBoundingBox())
+                .noneMatch(state -> state.isAir() || !state.getFluidState().isEmpty())) {
             this.discard();
         } else {
-            this.setVelocity(vec3d.multiply(0.99F));
+            this.setVelocity(vec3d.multiply(this.isTouchingWater() ? WATER_DRAG : AIR_DRAG));
             if (!this.hasNoGravity()) {
                 this.setVelocity(this.getVelocity().add(0.0, -0.06F, 0.0));
             }

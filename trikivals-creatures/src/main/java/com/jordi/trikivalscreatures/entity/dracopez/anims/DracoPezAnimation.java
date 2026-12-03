@@ -1,6 +1,6 @@
 package com.jordi.trikivalscreatures.entity.dracopez.anims;
 
-import com.jordi.trikivalscreatures.entity.anims.IAnimation;
+import com.jordi.trikivalscreatures.entity.core.anim.IAnimation;
 
 public enum DracoPezAnimation implements IAnimation {
     SWIM(20, "swim"),

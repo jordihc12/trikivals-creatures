@@ -33,6 +33,10 @@ public class ModItemGroups {
 
                 //Adding Palgaster spawn egg
                 entries.add(ModItems.PALGASTER_SPAWN_EGG);
+
+                //Storage upgrades (StorageMountTrait), debug tiers
+                entries.add(ModItems.DEBUG_STORAGE_UPGRADE_1);
+                entries.add(ModItems.DEBUG_STORAGE_UPGRADE_2);
             }).build());
 
     //Add Pejelagarto Egg variants to TrikiVals creatures group
