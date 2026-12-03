@@ -223,6 +223,13 @@ public class PejelagartoEntity extends ModTameableCreature implements CustomRang
     public boolean canPerformMeleeAttack(LivingEntity target) {
         return this.getVariant() != PejelagartoVariant.PLAINS && target != null && !(target instanceof PejelagartoEntity);
     }
+
+    // Only wild Pejelagartos of an attacking variant defend a territory. Plains ones never attack, and tamed ones
+    // don't pick fights (they still fight back when hit). Others skip the territorial search entirely
+    @Override
+    public boolean canBeTerritorial() {
+        return this.getVariant() != PejelagartoVariant.PLAINS && !this.isTamed();
+    }
 //endregion
 
 //region SOUNDS
