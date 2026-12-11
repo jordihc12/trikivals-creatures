@@ -28,6 +28,10 @@ import java.util.Optional;
  * (timers, sizes, ...). Every hook has an empty default: override only what the piece needs.
  * Hooks are called by the base classes in {@code entity.core.base}, in the order the traits
  * were added to the {@link CreatureDefinition} builder.
+ * <p>
+ * The hooks vanilla calls every tick are only called on traits whose class overrides them (see
+ * {@link TraitContainer}), so an unused hook costs nothing. Override hooks in the trait class itself (or a parent
+ * class), not through a lambda-built trait.
  */
 public interface CreatureTrait<E extends MobEntity> {
 
@@ -199,7 +203,10 @@ public interface CreatureTrait<E extends MobEntity> {
 
     default void onGrowUp(E entity) {}
 
-    /** True keeps the entity from despawning (e.g. caught in a bucket). */
+    /**
+     * True keeps the entity from despawning (e.g. let out of a bucket). On top of vanilla's own rules, which always
+     * apply. For a creature's despawn rules use {@code DespawnTrait} rather than overriding this in other traits.
+     */
     default boolean preventsDespawn(E entity) { return false; }
 
     /** False makes the entity immune to that effect. */

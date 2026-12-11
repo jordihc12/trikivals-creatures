@@ -332,8 +332,9 @@ public class PejelagartoEntity extends ModTameableCreature implements CustomRang
     }
 
     @Override
+    // Asked every tick by the ranged attack goal: only albinos shoot, so check the variant before the trait
     public boolean canPerformRangedAttack() {
-        return this.ranged().canShoot(this);
+        return this.getVariant() == PejelagartoVariant.ALBINO && this.ranged().canShoot(this);
     }
 //endregion
 }

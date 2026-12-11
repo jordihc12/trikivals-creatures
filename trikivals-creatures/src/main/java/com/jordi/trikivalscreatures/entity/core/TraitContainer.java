@@ -1,5 +1,7 @@
 package com.jordi.trikivalscreatures.entity.core;
 
+import com.jordi.trikivalscreatures.entity.core.trait.despawn.DespawnTrait;
+
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityDimensions;
 import net.minecraft.entity.EquipmentSlot;
@@ -19,21 +21,81 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.ServerWorldAccess;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
  * Holds the traits of one entity and fans out every hook to them, in builder order.
+ * <p>
+ * Hooks that vanilla calls every tick (or several times per tick) only go to the traits that actually override
+ * them: those lists are worked out once, when the creature is created. Most traits implement two or three hooks,
+ * so this skips most calls (the benchmark of 2026-12-03 showed ~4% of server time spent asking ten traits a
+ * question none of them answered). Rare hooks (interact, save, ...) still go through every trait.
  */
 public final class TraitContainer<E extends MobEntity> {
     private final E entity;
     private final List<CreatureTrait<E>> traits;
 
+    // Traits that override each hot hook (empty = nobody: the hook costs nothing)
+    private final CreatureTrait<E>[] tickers;
+    private final CreatureTrait<E>[] beforeBaseTickers;
+    private final CreatureTrait<E>[] afterBaseTickers;
+    private final CreatureTrait<E>[] beforeMovers;
+    private final CreatureTrait<E>[] travellers;
+    private final CreatureTrait<E>[] afterTravellers;
+    private final CreatureTrait<E>[] climbers;
+    private final CreatureTrait<E>[] controllers;
+    private final CreatureTrait<E>[] despawnGuards;
+    private final CreatureTrait<E>[] effectFilters;
+    private final CreatureTrait<E>[] scalers;
+    // True when the definition has a DespawnTrait: the creature despawns like a regular mob (see DespawnTrait)
+    private final boolean hasDespawnRules;
+
     private TraitContainer(E entity, List<CreatureTrait<E>> traits) {
         this.entity = entity;
         this.traits = traits;
+        this.tickers = this.implementing("tick");
+        this.beforeBaseTickers = this.implementing("beforeBaseTick");
+        this.afterBaseTickers = this.implementing("afterBaseTick");
+        this.beforeMovers = this.implementing("beforeTickMovement");
+        this.travellers = this.implementing("travel");
+        this.afterTravellers = this.implementing("afterTravel");
+        this.climbers = this.implementing("isClimbing");
+        this.controllers = this.implementing("controllingPassenger");
+        this.despawnGuards = this.implementing("preventsDespawn");
+        this.effectFilters = this.implementing("canHaveEffect");
+        this.scalers = this.implementing("scaleFactor");
+        this.hasDespawnRules = this.has(DespawnTrait.class);
+    }
+
+    // Names of the CreatureTrait hooks a trait class overrides, worked out once per trait class
+    private static final ClassValue<Set<String>> OVERRIDDEN_HOOKS = new ClassValue<>() {
+        @Override
+        protected Set<String> computeValue(Class<?> type) {
+            Set<String> names = new HashSet<>();
+            for (Method method : type.getMethods()) {
+                Class<?> declaredIn = method.getDeclaringClass();
+                if (declaredIn != CreatureTrait.class && declaredIn != Object.class) names.add(method.getName());
+            }
+            return Set.copyOf(names);
+        }
+    };
+
+    // The traits (in builder order) whose class overrides the given hook
+    @SuppressWarnings("unchecked")
+    private CreatureTrait<E>[] implementing(String hook) {
+        List<CreatureTrait<E>> found = new ArrayList<>();
+        for (CreatureTrait<E> t : this.traits) {
+            if (OVERRIDDEN_HOOKS.get(t.getClass()).contains(hook)) found.add(t);
+        }
+        return found.toArray(new CreatureTrait[0]);
     }
 
     @SuppressWarnings("unchecked")
@@ -47,23 +109,42 @@ public final class TraitContainer<E extends MobEntity> {
     }
 
     //region LOOKUP
-    public <T> Optional<T> find(Class<T> type) {
-        for (CreatureTrait<E> trait : this.traits) {
-            if (type.isInstance(trait)) {
-                return Optional.of(type.cast(trait));
+    // Creatures look traits up by class every tick (variant, moisture, ...), so each lookup is remembered per
+    // creature: the first one scans the traits, later ones are a single map hit with no allocation.
+    // NONE marks "this creature has no such trait".
+    private static final Object NONE = new Object();
+    private final Map<Class<?>, Object> lookups = new IdentityHashMap<>();
+
+    private @Nullable Object lookup(Class<?> type) {
+        Object cached = this.lookups.get(type);
+        if (cached == null) {
+            cached = NONE;
+            for (CreatureTrait<E> trait : this.traits) {
+                if (type.isInstance(trait)) {
+                    cached = trait;
+                    break;
+                }
             }
+            this.lookups.put(type, cached);
         }
-        return Optional.empty();
+        return cached == NONE ? null : cached;
+    }
+
+    public <T> Optional<T> find(Class<T> type) {
+        return Optional.ofNullable(type.cast(this.lookup(type)));
     }
 
     public <T> T get(Class<T> type) {
-        return this.find(type).orElseThrow(() -> new IllegalStateException(
-                this.entity.getClass().getSimpleName() + " has no " + type.getSimpleName()
-                        + ". Add it to the creature definition."));
+        Object trait = this.lookup(type);
+        if (trait == null) {
+            throw new IllegalStateException(this.entity.getClass().getSimpleName() + " has no "
+                    + type.getSimpleName() + ". Add it to the creature definition.");
+        }
+        return type.cast(trait);
     }
 
     public boolean has(Class<?> type) {
-        return this.find(type).isPresent();
+        return this.lookup(type) != null;
     }
     //endregion
 
@@ -77,31 +158,31 @@ public final class TraitContainer<E extends MobEntity> {
     }
 
     public void tick() {
-        for (CreatureTrait<E> t : this.traits) t.tick(this.entity);
+        for (CreatureTrait<E> t : this.tickers) t.tick(this.entity);
     }
 
     public void beforeBaseTick() {
-        for (CreatureTrait<E> t : this.traits) t.beforeBaseTick(this.entity);
+        for (CreatureTrait<E> t : this.beforeBaseTickers) t.beforeBaseTick(this.entity);
     }
 
     public void afterBaseTick() {
-        for (CreatureTrait<E> t : this.traits) t.afterBaseTick(this.entity);
+        for (CreatureTrait<E> t : this.afterBaseTickers) t.afterBaseTick(this.entity);
     }
 
     public void beforeTickMovement() {
-        for (CreatureTrait<E> t : this.traits) t.beforeTickMovement(this.entity);
+        for (CreatureTrait<E> t : this.beforeMovers) t.beforeTickMovement(this.entity);
     }
 
     /** True if a trait handled the movement. */
     public boolean travel(Vec3d movementInput) {
-        for (CreatureTrait<E> t : this.traits) {
+        for (CreatureTrait<E> t : this.travellers) {
             if (t.travel(this.entity, movementInput)) return true;
         }
         return false;
     }
 
     public void afterTravel(Vec3d movementInput) {
-        for (CreatureTrait<E> t : this.traits) t.afterTravel(this.entity, movementInput);
+        for (CreatureTrait<E> t : this.afterTravellers) t.afterTravel(this.entity, movementInput);
     }
 
     /** True if a trait used the jump. */
@@ -128,7 +209,7 @@ public final class TraitContainer<E extends MobEntity> {
     }
 
     public boolean isClimbing() {
-        for (CreatureTrait<E> t : this.traits) {
+        for (CreatureTrait<E> t : this.climbers) {
             if (t.isClimbing(this.entity)) return true;
         }
         return false;
@@ -168,7 +249,7 @@ public final class TraitContainer<E extends MobEntity> {
     // board means no controller (no trait is asked), and a plain loop instead of first() so no lambda is created
     public @Nullable LivingEntity controllingPassenger() {
         if (!this.entity.hasPassengers()) return null;
-        for (CreatureTrait<E> t : this.traits) {
+        for (CreatureTrait<E> t : this.controllers) {
             LivingEntity controller = t.controllingPassenger(this.entity);
             if (controller != null) return controller;
         }
@@ -308,22 +389,29 @@ public final class TraitContainer<E extends MobEntity> {
         for (CreatureTrait<E> t : this.traits) t.onGrowUp(this.entity);
     }
 
+    /** True if the creature has a DespawnTrait (its own despawn rules); false = vanilla rules of its base class. */
+    public boolean hasDespawnRules() {
+        return this.hasDespawnRules;
+    }
+
+    // Asked at least twice per tick for every mob (despawn check, mob cap count). Usually no trait answers
+    // (no DespawnTrait = vanilla), one for a DespawnTrait or a creature let out of a bucket
     public boolean preventsDespawn() {
-        for (CreatureTrait<E> t : this.traits) {
+        for (CreatureTrait<E> t : this.despawnGuards) {
             if (t.preventsDespawn(this.entity)) return true;
         }
         return false;
     }
 
     public boolean canHaveEffect(StatusEffectInstance effect) {
-        for (CreatureTrait<E> t : this.traits) {
+        for (CreatureTrait<E> t : this.effectFilters) {
             if (!t.canHaveEffect(this.entity, effect)) return false;
         }
         return true;
     }
 
     public @Nullable Float scaleFactor() {
-        for (CreatureTrait<E> t : this.traits) {
+        for (CreatureTrait<E> t : this.scalers) {
             Float f = t.scaleFactor(this.entity);
             if (f != null) return f;
         }

@@ -1,0 +1,20 @@
+{
+	"schemaVersion": 1,
+	"id": "tvc-bench",
+	"version": "${version}",
+	"name": "TVC Bench",
+	"description": "Client benchmark tooling for TrikiVals Creatures (frame times, riding). Test only, never shipped.",
+	"authors": ["Jordi"],
+	"license": "CC0-1.0",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["com.jordi.tvcbench.TvcBenchClient"]
+	},
+	"mixins": ["tvc-bench.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.18.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}

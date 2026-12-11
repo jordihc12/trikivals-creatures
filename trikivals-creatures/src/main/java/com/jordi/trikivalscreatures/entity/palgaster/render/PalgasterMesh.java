@@ -1,6 +1,7 @@
 package com.jordi.trikivalscreatures.entity.palgaster.render;
 
 import com.jordi.trikivalscreatures.TrikiValsCreatures;
+import com.jordi.trikivalscreatures.entity.core.client.RenderBudget;
 
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
@@ -62,8 +63,20 @@ public final class PalgasterMesh {
             } catch (IOException e) {
                 TrikiValsCreatures.LOGGER.error("Could not load the Palgaster model", e);
             }
+            // Every triangle is sent as one face (a quad with a repeated vertex), every frame, for every
+            // Palgaster on screen: 17,532 triangles cost ~0.9 ms per Palgaster (benchmark 2026-12-04).
+            RenderBudget.check("Palgaster mesh", instance.triangleCount(), RenderBudget.SINGLE_MOB_FACES);
         }
         return instance;
+    }
+
+    /** Triangles drawn per frame with every part shown (saddle included). */
+    public int triangleCount() {
+        int triangles = 0;
+        for (Part part : this.parts) {
+            triangles += part.data.length / 24;
+        }
+        return triangles;
     }
 
     private static DataInputStream open(String file) throws IOException {

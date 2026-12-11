@@ -10,12 +10,17 @@ import net.minecraft.util.Identifier;
 /**
  * Renders the fins layer (white/grey texture) tinted with the DracoPez fin color.
  * The base texture leaves the fin pixels transparent, so both layers never overlap.
+ * Drawn with its own model that only has the faces the fins texture paints (see DracoPezRenderer).
  */
 public class DracoPezFinsFeatureRenderer extends FeatureRenderer<DracoPezRenderState, DracoPezModel> {
-    private static final Identifier FINS_TEXTURE = Identifier.of(TrikiValsCreatures.MOD_ID, "textures/entity/dracopez/dracopez_fins.png");
+    static final Identifier TEXTURE = Identifier.of(TrikiValsCreatures.MOD_ID, "textures/entity/dracopez/dracopez_fins.png");
 
-    public DracoPezFinsFeatureRenderer(FeatureRendererContext<DracoPezRenderState, DracoPezModel> context) {
+    private final DracoPezModel finsModel;
+
+    public DracoPezFinsFeatureRenderer(FeatureRendererContext<DracoPezRenderState, DracoPezModel> context,
+                                       DracoPezModel finsModel) {
         super(context);
+        this.finsModel = finsModel;
     }
 
     @Override
@@ -25,6 +30,6 @@ public class DracoPezFinsFeatureRenderer extends FeatureRenderer<DracoPezRenderS
             return;
         }
 
-        renderModel(this.getContextModel(), FINS_TEXTURE, matrices, queue, light, state, state.finColor, 1);
+        renderModel(this.finsModel, TEXTURE, matrices, queue, light, state, state.finColor, 1);
     }
 }

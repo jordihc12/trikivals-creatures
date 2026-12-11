@@ -205,9 +205,14 @@ public abstract class ModTameableCreature extends TameableEntity implements Crea
         return super.cannotDespawn() || this.traits().preventsDespawn();
     }
 
+    // Despawn rules: without a DespawnTrait, vanilla's for this base (an AnimalEntity never despawns by distance,
+    // like cows). With one, the creature despawns like a regular mob (by distance to players, ranges from its spawn
+    // group) when the trait's conditions allow it. Conditions and keepers (DespawnTrait, BucketableTrait) are
+    // checked through preventsDespawn() in cannotDespawn()
     @Override
     public boolean canImmediatelyDespawn(double distanceSquared) {
-        return !this.traits().preventsDespawn() && super.canImmediatelyDespawn(distanceSquared);
+        if (this.traits().preventsDespawn()) return false;
+        return this.traits().hasDespawnRules() || super.canImmediatelyDespawn(distanceSquared);
     }
     //endregion
 
