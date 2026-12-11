@@ -15,7 +15,9 @@ import java.util.EnumSet;
 /**
  * Model generated from external_res/blockbench/DracoPez.bbmodel.
  * Texture: 128x128 image with 64x64 UV units (2 pixels per model pixel, same as the Pejelagarto).
- * Cubes with their own rotation in Blockbench are exported as child parts named "<group>_c<n>".
+ * Cubes with their own rotation are grouped by rotation into child parts named "<group>_r<n>"
+ * (external_res/blockbench/scripts/group_rotations.py). TexturePassModels bakes those parts at load:
+ * never animate a "_r" or "_c" part, animate the bone above it.
  */
 public class DracoPezModel extends EntityModel<DracoPezRenderState> {
     public static final EntityModelLayer DRACOPEZ = new EntityModelLayer(Identifier.of(TrikiValsCreatures.MOD_ID, "dracopez"), "main");

@@ -10,7 +10,7 @@
   Results: benchmark-server\results\client\<session>\<build>-r<rep>\
 
   Run from a PowerShell window (it does not need admin):
-    cd C:\Users\jordi\Documents\Minecraft_Modding\trikivals-creatures\benchmark-server\client
+    cd C:\Users\jordi\Documents\Minecraft_Modding\trikivals-creatures\external_res\benchmark-server\client
     powershell -ExecutionPolicy Bypass -File .\run-client-bench.ps1 -Mode Quick
     powershell -ExecutionPolicy Bypass -File .\run-client-bench.ps1 -Mode Full
     powershell -ExecutionPolicy Bypass -File .\run-client-bench.ps1 -Mode Quick -DryRun   # plan only

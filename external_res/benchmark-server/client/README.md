@@ -4,7 +4,7 @@ Measures what the server benchmark can't: **frame rate (rendering) and riding**,
 plus vanilla mobs for reference. Same scene as the server benchmark (flat world, Palgaster pen, Pejelagarto pen
 with pond, DracoPez aquarium).
 
-Pieces (all in `benchmark-server/`, git-ignored):
+Pieces (all in `external_res/benchmark-server/`; `results/` is git-ignored):
 - `bench-mod/` - the **tvc-bench** mod (separate Fabric client mod; vanilla + Fabric API only, creatures by id).
   Both TrikiVals jars are measured exactly as built.
 - `client/run-client-bench.ps1` - runs everything unattended through Prism Launcher.
@@ -46,7 +46,7 @@ Pieces (all in `benchmark-server/`, git-ignored):
 ## Running
 
 ```
-cd C:\Users\jordi\Documents\Minecraft_Modding\trikivals-creatures\benchmark-server\client
+cd C:\Users\jordi\Documents\Minecraft_Modding\trikivals-creatures\external_res\benchmark-server\client
 powershell -ExecutionPolicy Bypass -File .\run-client-bench.ps1 -Mode Quick -DryRun     # check setup + plan
 powershell -ExecutionPolicy Bypass -File .\run-client-bench.ps1 -Mode Custom -Builds post -Scenarios empty,ride_palgaster   # 5-min smoke test
 powershell -ExecutionPolicy Bypass -File .\run-client-bench.ps1 -Mode Quick              # ~25 min
