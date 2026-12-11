@@ -26,6 +26,17 @@ public class ModItemGroups {
 
                 //Adding Pejelagarto entity Spawn egg
                 entries.add(ModItems.PEJELAGARTO_SPAWN_EGG);
+
+                //Adding DracoPez spawn egg and bucket
+                entries.add(ModItems.DRACOPEZ_SPAWN_EGG);
+                entries.add(ModItems.DRACOPEZ_BUCKET);
+
+                //Adding Palgaster spawn egg
+                entries.add(ModItems.PALGASTER_SPAWN_EGG);
+
+                //Storage upgrades (StorageMountTrait), debug tiers
+                entries.add(ModItems.DEBUG_STORAGE_UPGRADE_1);
+                entries.add(ModItems.DEBUG_STORAGE_UPGRADE_2);
             }).build());
 
     //Add Pejelagarto Egg variants to TrikiVals creatures group

@@ -1,16 +1,11 @@
 package com.jordi.trikivalscreatures.entity.pejelagarto.render;
 
-import com.jordi.trikivalscreatures.entity.pejelagarto.anims.PejelagartoAnimation;
+import com.jordi.trikivalscreatures.entity.core.client.AnimatedRenderState;
 import com.jordi.trikivalscreatures.entity.pejelagarto.PejelagartoVariant;
-import net.minecraft.client.render.entity.state.LivingEntityRenderState;
-import net.minecraft.entity.AnimationState;
+import com.jordi.trikivalscreatures.entity.pejelagarto.anims.PejelagartoAnimation;
 
-public class PejelagartoRenderState extends LivingEntityRenderState {
-    public AnimationState idleAnimationState = new AnimationState();
-    public AnimationState activeAnimationState = new AnimationState();
+public class PejelagartoRenderState extends AnimatedRenderState<PejelagartoAnimation> {
     public PejelagartoVariant variant;
-
-    public PejelagartoAnimation activeAnimation;
 
     public boolean inWater;
 }

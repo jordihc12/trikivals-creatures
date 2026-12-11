@@ -4,6 +4,7 @@
 build/
 out/
 classes/
+Claude outputs/
 
 # eclipse
 

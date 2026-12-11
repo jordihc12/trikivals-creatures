@@ -1,6 +1,6 @@
 package com.jordi.trikivalscreatures.entity.pejelagarto.anims;
 
-import com.jordi.trikivalscreatures.entity.anims.IAnimation;
+import com.jordi.trikivalscreatures.entity.core.anim.IAnimation;
 
 public enum PejelagartoAnimation implements IAnimation {
     ATTACK(15, "attack"),

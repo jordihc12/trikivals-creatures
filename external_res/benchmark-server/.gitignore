@@ -1,0 +1,30 @@
+# Benchmark server ignore rules (benchmark-server/)
+
+# --- Large or rebuildable binaries ---
+# Fabric server bundle (~140 MB) and the TrikiVals builds under test (tvc-pre/post-traits.jar)
+*.zip
+*.jar
+# ...but keep the Gradle wrapper and the small test resource packs (used by run-client-bench.ps1 -ResourcePack)
+!bench-mod/gradle/wrapper/gradle-wrapper.jar
+!client/resourcepacks/*.zip
+
+# --- bench-mod: Gradle / Loom / IDE output ---
+bench-mod/.gradle/
+bench-mod/build/
+bench-mod/out/
+bench-mod/run/
+bench-mod/.idea/
+*.iml
+*.ipr
+*.iws
+
+# --- Benchmark output ---
+# Results are temporary: rerun the benchmark to get them again (write-up: claude/benchmark-results.md in the project)
+results/
+*.jfr
+
+# --- Python / OS clutter ---
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

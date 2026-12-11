@@ -13,17 +13,28 @@ public class PejelagartoMoveControl extends MoveControl {
         this.pejelagarto = pejelagarto;
     }
 
+    // Speed limits. The swim boost below multiplies the speed every tick, so it must be capped:
+    // without the cap it grew forever while idle in water (1.05^400 after 20 s), which threw the
+    // Pejelagarto far away and made every move check huge areas (server lag).
+    private static final float MIN_SWIM_SPEED = 0.08F;
+    private static final float MIN_LAND_SPEED = 0.06F;
+    private static final float MAX_SPEED_FACTOR = 2.0F; // = fastest goal speed (escape danger, baby swim)
+
     private void updateVelocity() {
+        float max = Math.max(MIN_SWIM_SPEED,
+                (float) this.pejelagarto.getAttributeValue(EntityAttributes.MOVEMENT_SPEED) * MAX_SPEED_FACTOR);
+        float speed = this.pejelagarto.getMovementSpeed();
+        if (!Float.isFinite(speed)) {
+            speed = 0.0F;
+        }
+
         if (this.pejelagarto.isTouchingWater()) {
             this.pejelagarto.setVelocity(this.pejelagarto.getVelocity().add(0.0, 0.005, 0.0));
-            this.pejelagarto.setMovementSpeed(Math.max(this.pejelagarto.getMovementSpeed() * 1.05f, 0.08F));
-
-            if (this.pejelagarto.isBaby()) {
-                this.pejelagarto.setMovementSpeed(Math.max(this.pejelagarto.getMovementSpeed(), 0.06F));
-            }
+            speed = Math.max(speed * 1.05F, MIN_SWIM_SPEED);
         } else if (this.pejelagarto.isOnGround()) {
-            this.pejelagarto.setMovementSpeed(Math.max(this.pejelagarto.getMovementSpeed(), 0.06F));
+            speed = Math.max(speed, MIN_LAND_SPEED);
         }
+        this.pejelagarto.setMovementSpeed(Math.min(speed, max));
     }
 
     @Override
