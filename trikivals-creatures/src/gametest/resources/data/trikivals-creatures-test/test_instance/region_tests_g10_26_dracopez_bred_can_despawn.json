@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "trikivals-creatures-test:region_tests_g10_26_dracopez_bred_can_despawn",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "max_ticks": 100
+}

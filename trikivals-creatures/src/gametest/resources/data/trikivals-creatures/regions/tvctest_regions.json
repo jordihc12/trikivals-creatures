@@ -1,0 +1,15 @@
+{
+  "_comment": "Test-only regions (tvc-tests.jar). Added to the mod's own regions.json; ids start with tvctest_ so they never clash with real ones.",
+  "regions": [
+    { "id": "tvctest_island", "name": "Test island", "color": "#C0A060" },
+    { "id": "tvctest_sea",    "name": "Test sea",    "color": "#3060C0" }
+  ],
+  "subregions": [
+    { "id": "tvctest_nest",       "name": "Test nest",        "color": "#40C040" },
+    { "id": "tvctest_desert",     "name": "Test desert",      "color": "#E0C080" },
+    { "id": "tvctest_block",      "name": "Test block",       "color": "#C04040" },
+    { "id": "tvctest_lone",       "name": "Test lone",        "color": "#A040C0" },
+    { "id": "tvctest_lake",       "name": "Test lake",        "color": "#60B0FF" },
+    { "id": "tvctest_badvariant", "name": "Test bad variant", "color": "#808080" }
+  ]
+}

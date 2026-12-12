@@ -1,0 +1,13 @@
+{
+  "_comment": "Test-only entries (tvc-tests.jar), added to the mod's own file. The last two entries are broken ON PURPOSE (test G10-1 checks the warnings).",
+  "replace": false,
+  "entries": [
+    { "region": "tvctest_island",       "weight": 20 },
+    { "subregion": "tvctest_nest",      "weight": 50, "group": [2, 2] },
+    { "subregion": "tvctest_desert",    "weight": 30, "variants": ["sand"] },
+    { "subregion": "tvctest_block",     "weight": 0 },
+    { "subregion": "tvctest_lone",      "weight": 15 },
+    { "region": "tvctest_island", "subregion": "tvctest_nest", "weight": 5 },
+    { "subregion": "tvctest_badvariant", "weight": 3, "variants": ["blue", "plains"] }
+  ]
+}

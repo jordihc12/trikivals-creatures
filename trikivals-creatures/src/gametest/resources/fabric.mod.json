@@ -1,0 +1,24 @@
+{
+	"schemaVersion": 1,
+	"id": "trikivals-creatures-test",
+	"version": "1.0.0",
+	"name": "TrikiVals Creatures - automated tests",
+	"description": "GameTests and the unattended test session for TrikiVals Creatures (tvc-tests.jar, tvc-test Prism instance only). Test only, never shipped.",
+	"authors": ["Jordi"],
+	"license": "CC0-1.0",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.jordi.trikivalscreatures.test.TestRegistration",
+			"com.jordi.trikivalscreatures.test.session.SpawnWatcher"
+		],
+		"client": ["com.jordi.trikivalscreatures.test.session.TestSessionClient"]
+	},
+	"depends": {
+		"fabricloader": ">=0.18.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*",
+		"trikivals-creatures": "*"
+	}
+}

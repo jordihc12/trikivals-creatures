@@ -1,0 +1,3 @@
+# Test runner ignore rules (external_res/test-runner/)
+# Results are temporary: rerun the session to get them again (write-ups go to the project)
+results/

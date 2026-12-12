@@ -1,0 +1,8 @@
+{
+  "_comment": "Test-only entries (tvc-tests.jar), added to the mod's own file.",
+  "replace": false,
+  "entries": [
+    { "region": "tvctest_sea",     "weight": 6 },
+    { "subregion": "tvctest_lake", "weight": 10, "group": [2, 4] }
+  ]
+}

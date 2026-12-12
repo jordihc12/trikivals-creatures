@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "trikivals-creatures-test:region_tests_g10_15_spawn_list_only_in_tagged_chunks",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "max_ticks": 100
+}
