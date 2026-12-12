@@ -59,7 +59,6 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldAccess;
-import net.minecraft.world.biome.BiomeKeys;
 
 import java.util.List;
 
@@ -105,8 +104,9 @@ public class PejelagartoEntity extends ModTameableCreature implements CustomRang
                             .death(PejelagartoEntity::deathSoundFor)
                             .attack(PejelagartoEntity::attackSoundFor)
                             .build())
-                    .spawn(35, 3, 6, SpawnLocationTypes.ON_GROUND, PejelagartoEntity::canSpawn,
-                            BiomeKeys.PLAINS, BiomeKeys.JUNGLE, BiomeKeys.MUSHROOM_FIELDS, BiomeKeys.DESERT)
+                    // Spawns on its blocks (see canSpawn), groups of 3-6 by default. Where and how often:
+                    // data/trikivals-creatures/region_spawns/pejelagarto.json (by region / subregion)
+                    .spawnRules(SpawnLocationTypes.ON_GROUND, PejelagartoEntity::canSpawn, 3, 6)
                     .build();
 
     /** Pieces (order matters for right click: bottle, sit, taming, then breeding). */

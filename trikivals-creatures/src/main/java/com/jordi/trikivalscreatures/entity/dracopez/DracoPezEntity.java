@@ -14,6 +14,8 @@ import com.jordi.trikivalscreatures.entity.core.trait.RandomSizeTrait;
 import com.jordi.trikivalscreatures.entity.core.trait.SwimPropulsionTrait;
 import com.jordi.trikivalscreatures.entity.core.trait.WaterBreatherTrait;
 import com.jordi.trikivalscreatures.entity.core.trait.breeding.BreedableTrait;
+import com.jordi.trikivalscreatures.entity.core.trait.despawn.Despawn;
+import com.jordi.trikivalscreatures.entity.core.trait.despawn.DespawnTrait;
 import com.jordi.trikivalscreatures.entity.core.anim.AnimationManager;
 import com.jordi.trikivalscreatures.entity.core.anim.AnimationRules;
 import com.jordi.trikivalscreatures.entity.core.anim.Motion;
@@ -46,7 +48,6 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldAccess;
-import net.minecraft.world.biome.BiomeKeys;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -120,9 +121,9 @@ public class DracoPezEntity extends ModWaterAnimalCreature implements Bucketable
                             // Splashes while swimming near the surface, like vanilla fish
                             .swim(SoundEvents.ENTITY_FISH_SWIM)
                             .build())
-                    // Warm waters and the water of lush caves (where glow berries grow)
-                    .spawn(6, 1, 3, SpawnLocationTypes.IN_WATER, DracoPezEntity::canSpawn,
-                            BiomeKeys.WARM_OCEAN, BiomeKeys.LUKEWARM_OCEAN, BiomeKeys.DEEP_LUKEWARM_OCEAN, BiomeKeys.LUSH_CAVES)
+                    // Spawns in water at least 2 blocks deep (see canSpawn), groups of 1-3 by default. Where and how
+                    // often: data/trikivals-creatures/region_spawns/dracopez.json (by region / subregion)
+                    .spawnRules(SpawnLocationTypes.IN_WATER, DracoPezEntity::canSpawn, 1, 3)
                     .build();
 
     /** Pieces (order matters for right click: dye first, then bucket, then breeding). */
@@ -144,7 +145,12 @@ public class DracoPezEntity extends ModWaterAnimalCreature implements Bucketable
                 SwimPropulsionTrait.spec(),
                 PanicOnHitTrait.spec(PANIC_TICKS),
                 // Breeds with glow berries: a baby spawns (its size is inherited from both parents)
-                BreedableTrait.<DracoPezEntity>builder(Items.GLOW_BERRIES).spec()
+                BreedableTrait.<DracoPezEntity>builder(Items.GLOW_BERRIES).spec(),
+                // Despawns like vanilla fish (WATER_AMBIENT ranges), except once let out of a bucket or named.
+                // Bred ones can despawn too, as in vanilla. Keeps the water-ambient mob cap free for vanilla fish.
+                DespawnTrait.<DracoPezEntity>builder()
+                        .condition(Despawn.unlessFromBucket().and(Despawn.unlessNamed()))
+                        .spec()
         );
     }
 

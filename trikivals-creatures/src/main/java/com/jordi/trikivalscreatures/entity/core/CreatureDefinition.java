@@ -12,11 +12,9 @@ import net.minecraft.entity.attribute.DefaultAttributeContainer;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.registry.RegistryKey;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
-import net.minecraft.world.biome.Biome;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -33,10 +31,14 @@ import java.util.function.Supplier;
  */
 public final class CreatureDefinition<E extends MobEntity> {
 
-    /** Natural spawning settings. */
-    public record Spawn<E extends MobEntity>(RegistryKey<Biome>[] biomes, int weight, int minGroup, int maxGroup,
-                                             SpawnLocation location, Heightmap.Type heightmap,
-                                             SpawnRestriction.SpawnPredicate<E> predicate) {}
+    /**
+     * Natural spawning rules that stay in Java: where in a block a creature can appear and its default group size.
+     * Where and how often it spawns (region, subregion, weight) comes from its region spawn file
+     * ({@code data/<namespace>/region_spawns/<creature>.json}, see {@code world.region.RegionSpawns}).
+     */
+    public record SpawnRules<E extends MobEntity>(SpawnLocation location, Heightmap.Type heightmap,
+                                                  SpawnRestriction.SpawnPredicate<E> predicate,
+                                                  int minGroup, int maxGroup) {}
 
     private record TrackedDefault<T>(TrackedData<T> key, T value) {
         void addTo(DataTracker.Builder builder) {
@@ -56,7 +58,7 @@ public final class CreatureDefinition<E extends MobEntity> {
     private final List<Behaviour<E>> behaviours;
     private final List<TrackedDefault<?>> trackedDefaults;
     private final @Nullable SoundSet<E> sounds;
-    private final @Nullable Spawn<E> spawn;
+    private final @Nullable SpawnRules<E> spawnRules;
 
     private CreatureDefinition(Builder<E> b) {
         this.id = b.id;
@@ -71,7 +73,7 @@ public final class CreatureDefinition<E extends MobEntity> {
         this.behaviours = List.copyOf(b.behaviours);
         this.trackedDefaults = List.copyOf(b.trackedDefaults);
         this.sounds = b.sounds;
-        this.spawn = b.spawn;
+        this.spawnRules = b.spawnRules;
     }
 
     /**
@@ -92,7 +94,7 @@ public final class CreatureDefinition<E extends MobEntity> {
     public @Nullable Supplier<DefaultAttributeContainer.Builder> attributes() { return this.attributes; }
     public List<TraitSpec<E>> traitSpecs() { return this.traitSpecs; }
     public @Nullable SoundSet<E> sounds() { return this.sounds; }
-    public @Nullable Spawn<E> spawn() { return this.spawn; }
+    public @Nullable SpawnRules<E> spawnRules() { return this.spawnRules; }
     //endregion
 
     //region USED BY THE BASE CLASSES
@@ -132,7 +134,7 @@ public final class CreatureDefinition<E extends MobEntity> {
         private final List<Behaviour<E>> behaviours = new ArrayList<>();
         private final List<TrackedDefault<?>> trackedDefaults = new ArrayList<>();
         private @Nullable SoundSet<E> sounds;
-        private @Nullable Spawn<E> spawn;
+        private @Nullable SpawnRules<E> spawnRules;
 
         private Builder(Identifier id, EntityType.EntityFactory<E> factory, SpawnGroup spawnGroup) {
             this.id = id;
@@ -222,12 +224,19 @@ public final class CreatureDefinition<E extends MobEntity> {
             return this;
         }
 
-        /** Natural spawning in the given biomes (uses the definition's spawn group). */
-        @SafeVarargs
-        public final Builder<E> spawn(int weight, int minGroup, int maxGroup, SpawnLocation location,
-                                      SpawnRestriction.SpawnPredicate<E> predicate, RegistryKey<Biome>... biomes) {
-            this.spawn = new Spawn<>(biomes, weight, minGroup, maxGroup, location,
-                    Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, predicate);
+        /**
+         * Lets the creature spawn naturally (with the definition's spawn group). Only the block-level rules live here:
+         * {@code location} (on ground / in water), {@code canSpawn} (blocks, light, water depth) and the default group
+         * size. Regions, subregions and weights come from {@code region_spawns/<creature>.json}; without matching
+         * region data on a chunk the creature never spawns there.
+         */
+        public Builder<E> spawnRules(SpawnLocation location, SpawnRestriction.SpawnPredicate<E> canSpawn,
+                                     int minGroup, int maxGroup) {
+            if (minGroup < 1 || maxGroup < minGroup) {
+                throw new IllegalArgumentException(this.id + ": bad default group size " + minGroup + "-" + maxGroup);
+            }
+            this.spawnRules = new SpawnRules<>(location, Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, canSpawn,
+                    minGroup, maxGroup);
             return this;
         }
 

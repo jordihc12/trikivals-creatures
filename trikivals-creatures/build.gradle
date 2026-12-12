@@ -34,6 +34,59 @@ fabricApi {
 	configureDataGeneration {
 		client = true
 	}
+	// Automated tests (claude/automated-testing.md): source set src/gametest, mod id trikivals-creatures-test.
+	// Only the source set comes from Loom: its own game test run would hang off the `test` task (so every
+	// `build` would start a test server), so runGameTest is defined below instead, on demand only.
+	configureTests {
+		createSourceSet = true
+		modId = "trikivals-creatures-test"
+		enableGameTests = false
+		enableClientGameTests = false
+		eula = false
+	}
+}
+
+// Headless GameTests (no window):  gradlew runGameTest            -> every test
+//                                  gradlew runGameTest -Ppreset=region  -> only the "region" preset
+// Report (JUnit XML): build/gametest/<preset or all>.xml. The full session with screenshots runs through
+// external_res/test-runner/run-tests.ps1 (Prism) instead.
+loom {
+	runs {
+		gameTest {
+			server()
+			name = "Game Test"
+			source "gametest"
+			runDir "build/run/gameTest"
+			ideConfigGenerated false
+			property "fabric-api.gametest"
+			property "fabric-api.gametest.report-file", file("build/gametest/${project.findProperty('preset') ?: 'all'}.xml").absolutePath
+			if (project.hasProperty('preset')) {
+				property "fabric-api.gametest.filter", "trikivals-creatures-test:${project.property('preset')}_tests_*"
+			}
+		}
+	}
+}
+
+// tvc-tests.jar: the test mod for the tvc-test Prism instance (GameTests + session driver + test data).
+// Built only on request (gradlew testsJar, or run-tests.ps1); never part of the release jar.
+// The tests are plain vanilla GameTests (test functions + test_instance files): Fabric's GameTest module isn't
+// in the Fabric API jar players install, and its @GameTest annotation can't be read in a production game.
+def gametestDevJar = tasks.register('gametestDevJar', Jar) {
+	group = 'fabric'
+	description = 'Test mod jar with dev (Yarn) names; input of testsJar.'
+	archiveBaseName = 'tvc-tests'
+	archiveClassifier = 'dev'
+	destinationDirectory = layout.buildDirectory.dir('devlibs')
+	from sourceSets.gametest.output
+}
+tasks.register('testsJar', net.fabricmc.loom.task.RemapJarTask) {
+	group = 'fabric'
+	description = 'Builds build/libs/tvc-tests.jar for the tvc-test Prism instance (never shipped).'
+	inputFile = gametestDevJar.flatMap { it.archiveFile }
+	classpath.from(sourceSets.gametest.compileClasspath)
+	addNestedDependencies = false
+	archiveFileName = 'tvc-tests.jar'
+	destinationDirectory = layout.buildDirectory.dir('libs')
 }
 
 dependencies {

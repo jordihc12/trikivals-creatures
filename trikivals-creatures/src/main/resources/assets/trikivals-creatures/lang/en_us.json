@@ -53,5 +53,19 @@
   "message.trikivals-creatures.storage.needs_storage": "Attach a storage item (e.g. a chest) first",
   "message.trikivals-creatures.storage.upgrade_too_big": "This upgrade doesn't fit: %s of %s pages used",
   "message.trikivals-creatures.storage.upgraded": "Storage upgraded: %s of %s pages",
-  "message.trikivals-creatures.storage.not_empty": "Empty the storage before removing it"
+  "message.trikivals-creatures.storage.not_empty": "Empty the storage before removing it",
+
+  "command.trikivals-creatures.tvcregion.unknown_region": "Unknown region '%s' (not in regions.json). Add it there and run /reload.",
+  "command.trikivals-creatures.tvcregion.unknown_subregion": "Unknown subregion '%s' (not in regions.json). Add it there and run /reload.",
+  "command.trikivals-creatures.tvcregion.set": "Chunk %s set to: %s",
+  "command.trikivals-creatures.tvcregion.already_has": "This chunk already has subregion '%s'",
+  "command.trikivals-creatures.tvcregion.not_in_chunk": "This chunk doesn't have subregion '%s'",
+  "command.trikivals-creatures.tvcregion.cleared": "Chunk %s: region data removed",
+  "command.trikivals-creatures.tvcregion.get": "Chunk %s: %s",
+  "command.trikivals-creatures.tvcregion.no_creatures": "  None of our creatures spawn here",
+  "command.trikivals-creatures.tvcregion.none": "no region data",
+  "command.trikivals-creatures.tvcregion.no_region": "no region",
+  "command.trikivals-creatures.tvcregion.blocked": "doesn't spawn (weight 0)",
+  "command.trikivals-creatures.tvcregion.spawn_line": "weight %s, group %s-%s, variants: %s",
+  "command.trikivals-creatures.tvcregion.biome_rule": "biome rule"
 }

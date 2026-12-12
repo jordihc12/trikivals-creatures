@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "entries": [
+    { "region": "oceano_atlantico", "weight": 6 },
+    { "subregion": "lago_hylia",    "weight": 10, "group": [2, 4] },
+    { "subregion": "rio_ter",       "weight": 4 }
+  ]
+}

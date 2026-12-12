@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "entries": [
+    { "region": "mallorca",     "weight": 20 },
+    { "subregion": "peje-nido", "weight": 50, "group": [3, 6] },
+    { "subregion": "toledo",    "weight": 30, "variants": ["sand", "jungle"] },
+    { "subregion": "bilbao",    "weight": 0 }
+  ]
+}

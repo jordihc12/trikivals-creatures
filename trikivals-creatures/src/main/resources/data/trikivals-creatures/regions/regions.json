@@ -1,0 +1,13 @@
+{
+  "regions": [
+    { "id": "mallorca",         "name": "Mallorca",                 "color": "#E0A030" },
+    { "id": "oceano_atlantico", "name": "Océano Atlántico", "color": "#2050C0" }
+  ],
+  "subregions": [
+    { "id": "peje-nido",  "name": "Nido de Pejelagartos", "color": "#40C040" },
+    { "id": "toledo",     "name": "Toledo",               "color": "#C08040" },
+    { "id": "bilbao",     "name": "Bilbao",               "color": "#A0A0A0" },
+    { "id": "lago_hylia", "name": "Lago Hylia",           "color": "#60B0FF" },
+    { "id": "rio_ter",    "name": "Río Ter",          "color": "#3090A0" }
+  ]
+}

@@ -1,7 +1,5 @@
 package com.jordi.trikivalscreatures.entity.core;
 
-import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
-import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnRestriction;
@@ -10,6 +8,7 @@ import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -18,7 +17,8 @@ import java.util.Map;
 
 /**
  * The factory: turns a {@link CreatureDefinition} into a registered EntityType with its default
- * attributes, and later adds its natural spawns.
+ * attributes, and later registers its spawn rules. Our creatures never use biome spawn lists: where they
+ * spawn comes from region data on chunks ({@code world.region}).
  */
 public final class CreatureRegistry {
     private static final Map<EntityType<?>, CreatureDefinition<?>> DEFINITIONS = new HashMap<>();
@@ -26,13 +26,12 @@ public final class CreatureRegistry {
 
     private record Entry<E extends MobEntity>(EntityType<E> type, CreatureDefinition<E> definition) {
         void registerSpawn() {
-            CreatureDefinition.Spawn<E> spawn = this.definition.spawn();
-            if (spawn == null) {
+            CreatureDefinition.SpawnRules<E> rules = this.definition.spawnRules();
+            if (rules == null) {
                 return;
             }
-            BiomeModifications.addSpawn(BiomeSelectors.includeByKey(spawn.biomes()),
-                    this.definition.spawnGroup(), this.type, spawn.weight(), spawn.minGroup(), spawn.maxGroup());
-            SpawnRestriction.register(this.type, spawn.location(), spawn.heightmap(), spawn.predicate());
+            // Block-level rules only (checked for every natural spawn); no biome spawn lists
+            SpawnRestriction.register(this.type, rules.location(), rules.heightmap(), rules.predicate());
         }
     }
 
@@ -56,11 +55,27 @@ public final class CreatureRegistry {
         return type;
     }
 
-    /** Adds the natural spawns of every registered creature. Call it once from ModEntityGeneration. */
+    /** Registers the spawn rules of every registered creature. Call it once from ModEntityGeneration. */
     public static void registerSpawns() {
         for (Entry<?> entry : ENTRIES) {
             entry.registerSpawn();
         }
+    }
+
+    /** The definition of one of our creatures, or null for any other entity type. */
+    public static @Nullable CreatureDefinition<?> findDefinition(EntityType<?> type) {
+        return DEFINITIONS.get(type);
+    }
+
+    /** Every registered creature that can spawn naturally (has spawn rules), in registration order. */
+    public static List<EntityType<?>> naturalSpawners() {
+        List<EntityType<?>> list = new ArrayList<>();
+        for (Entry<?> entry : ENTRIES) {
+            if (entry.definition().spawnRules() != null) {
+                list.add(entry.type());
+            }
+        }
+        return list;
     }
 
     public static CreatureDefinition<?> definitionOf(EntityType<?> type) {
