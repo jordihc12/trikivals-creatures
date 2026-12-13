@@ -1,5 +1,5 @@
 // TrikiVals Region Tool (claude/region-tool.md). A separate desktop program: not part of the mod build.
-//   gradlew.bat run                       -> start the tool (reopens the last world)
+//   gradlew.bat run                       -> start the tool (asks which world to open)
 //   gradlew.bat run -Pworld="C:\...\saves\MyWorld"
 //   gradlew.bat jar                       -> build/libs/region-tool.jar (double-click or run-region-tool.bat)
 //   gradlew.bat checkFormats              -> reading/writing checks against test-world/ (see README)
@@ -20,10 +20,47 @@ tasks.withType(JavaCompile).configureEach {
 	options.encoding = 'UTF-8'
 }
 
-// No outside libraries: Swing + the JDK only.
+// Swing + the JDK, plus JavaFX for one thing only: the real Windows folder picker (Swing can't show it; MCA Selector
+// uses JavaFX too). The tool is for Windows, so the Windows build of JavaFX is packed into the jar.
+// -PjavafxLocal=<folder with javafx.base.jar and javafx.graphics.jar> uses a local copy instead (Claude's workspace).
+def javafxVersion = '21.0.5'
+def javafxLocal = findProperty('javafxLocal')
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	if (javafxLocal) {
+		implementation files("${javafxLocal}/javafx.base.jar", "${javafxLocal}/javafx.graphics.jar")
+	} else {
+		implementation "org.openjfx:javafx-base:${javafxVersion}:win"
+		implementation "org.openjfx:javafx-graphics:${javafxVersion}:win"
+	}
+}
+
+// Native libraries of a local JavaFX copy (workspace only).
+def javafxNatives = findProperty('javafxNatives')
+tasks.withType(JavaExec).configureEach {
+	if (javafxNatives) {
+		jvmArgs "-Djava.library.path=${javafxNatives}"
+	}
+}
+
+// The version shown in Help > About.
+processResources {
+	inputs.property 'version', project.version
+	filesMatching('version.properties') {
+		expand(version: project.version)
+	}
+}
 
 jar {
 	archiveFileName = 'region-tool.jar'
+	// one jar with JavaFX inside (its Windows .dll files are unpacked by JavaFX itself on first use)
+	from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+	exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class'
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 	manifest {
 		attributes(
 			'Main-Class': 'com.jordi.trikivalscreatures.regiontool.Main',

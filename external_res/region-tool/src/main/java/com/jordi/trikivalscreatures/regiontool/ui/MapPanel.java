@@ -1,6 +1,7 @@
 package com.jordi.trikivalscreatures.regiontool.ui;
 
 import com.jordi.trikivalscreatures.regiontool.data.RegionCatalog;
+import com.jordi.trikivalscreatures.regiontool.edit.WorldModel;
 import com.jordi.trikivalscreatures.regiontool.render.TileCache;
 import com.jordi.trikivalscreatures.regiontool.world.ChunkTags;
 import com.jordi.trikivalscreatures.regiontool.world.DimensionIndex;
@@ -11,6 +12,7 @@ import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Composite;
+import java.awt.Cursor;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -23,43 +25,65 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * The map: terrain tiles (one per region file), chunk and region-file grid lines, the region overlay
- * (region = coloured fill, subregion = hatching in its colour) and the chunk selection.
- * Mouse: left click selects a chunk (Shift adds, Ctrl adds/removes), left drag selects a rectangle,
- * right or middle drag moves the map, the wheel zooms around the cursor. Esc clears the selection.
+ * The map: terrain tiles (one per region file), the region overlay (region = coloured fill, subregion = hatching),
+ * partly generated chunks greyed out, chunk and region-file grid lines, the selection and the brush.
+ * Mouse (decision 30): middle drag moves the map in every mode, the wheel zooms around the cursor.
+ * Select tool: left click selects a chunk (Shift adds, Ctrl adds/removes), left drag selects a rectangle, Esc clears.
+ * Brush tool: left paints the brush, right erases it, on fully generated chunks only (decision 29).
+ * Area tool: left drag paints the brush on every chunk of a rectangle when the button is released, right drag erases.
+ * Selection changes are undo steps too (each dimension keeps its own selection).
  */
 public final class MapPanel extends JComponent {
+
+    public enum Tool { SELECT, BRUSH, AREA }
 
     /** Pixels per block for each zoom level. */
     private static final double[] SCALES = {1 / 16.0, 1 / 8.0, 1 / 4.0, 1 / 2.0, 1, 2, 4, 8, 16};
 
+    private WorldModel model;
+    private String dim;
     private DimensionIndex index;
-    private RegionCatalog catalog;
     private TileCache tiles;
-    private final List<DimensionIndex.ChunkInfo> tagged = new ArrayList<>();
 
     private double centerX, centerZ;
     private int zoom = 4;
-    private final Set<Long> selection = new LinkedHashSet<>();
+    /** The selection of each dimension; {@code selection} is the one shown. */
+    private final Map<String, Set<Long>> selections = new HashMap<>();
+    private Set<Long> selection = new LinkedHashSet<>();
+    private Set<Long> selectionBefore;
+    private Tool tool = Tool.SELECT;
+    private RegionCatalog.Entry brush;
+    private int brushSize = 1;
+    private int hoverCx = Integer.MIN_VALUE, hoverCz;
 
     private Consumer<Set<Long>> onSelection = s -> { };
     private Consumer<long[]> onHover = h -> { };
     private Runnable onZoom = () -> { };
+    private Runnable onNoBrush = () -> { };
 
     private int dragStartX, dragStartY;
     private double dragCenterX, dragCenterZ;
     private boolean panning, rectSelecting;
     private Rectangle selectRect;
+    private WorldModel.ChunkCommand stroke;
+    private boolean strokeErase;
+    private int lastPaintCx, lastPaintCz;
+    private boolean areaActive, areaErase;
+    private int areaX0, areaZ0, areaX1, areaZ1;
     private final Map<Long, TexturePaint> hatchCache = new HashMap<>();
+    private boolean chunkGrid = true, regionGrid = true;
+    /** View > Go To: the spot to mark for a moment, or null. */
+    private double[] mark;
+    private javax.swing.Timer markTimer;
+    /** Zoom level of 100% (one pixel per block), for View > Reset Zoom. */
+    private static final int DEFAULT_ZOOM = 4;
 
     public MapPanel() {
         setFocusable(true);
@@ -70,10 +94,40 @@ public final class MapPanel extends JComponent {
                 requestFocusInWindow();
                 dragStartX = e.getX();
                 dragStartY = e.getY();
-                if (SwingUtilities.isRightMouseButton(e) || SwingUtilities.isMiddleMouseButton(e)) {
+                if (SwingUtilities.isMiddleMouseButton(e)) {
                     panning = true;
                     dragCenterX = centerX;
                     dragCenterZ = centerZ;
+                    setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+                    return;
+                }
+                if (model == null) return;
+                if (tool == Tool.AREA && (SwingUtilities.isLeftMouseButton(e) || SwingUtilities.isRightMouseButton(e))) {
+                    if (brush == null) {
+                        onNoBrush.run();
+                        return;
+                    }
+                    areaActive = true;
+                    areaErase = SwingUtilities.isRightMouseButton(e);
+                    areaX0 = areaX1 = chunkAt(screenToBlockX(e.getX()));
+                    areaZ0 = areaZ1 = chunkAt(screenToBlockZ(e.getY()));
+                    repaint();
+                    return;
+                }
+                if (tool == Tool.SELECT && SwingUtilities.isLeftMouseButton(e)) {
+                    selectionBefore = new LinkedHashSet<>(selection);
+                }
+                if (tool == Tool.BRUSH && (SwingUtilities.isLeftMouseButton(e) || SwingUtilities.isRightMouseButton(e))) {
+                    if (brush == null) {
+                        onNoBrush.run();
+                        return;
+                    }
+                    stroke = model.new ChunkCommand(dim);
+                    strokeErase = SwingUtilities.isRightMouseButton(e);
+                    int cx = chunkAt(screenToBlockX(e.getX())), cz = chunkAt(screenToBlockZ(e.getY()));
+                    paintAt(cx, cz);
+                    lastPaintCx = cx;
+                    lastPaintCz = cz;
                 }
             }
 
@@ -84,7 +138,21 @@ public final class MapPanel extends JComponent {
                     centerX = dragCenterX - (e.getX() - dragStartX) / s;
                     centerZ = dragCenterZ - (e.getY() - dragStartY) / s;
                     repaint();
-                } else if (SwingUtilities.isLeftMouseButton(e) && index != null) {
+                } else if (areaActive) {
+                    areaX1 = chunkAt(screenToBlockX(e.getX()));
+                    areaZ1 = chunkAt(screenToBlockZ(e.getY()));
+                    repaint();
+                } else if (stroke != null) {
+                    int cx = chunkAt(screenToBlockX(e.getX())), cz = chunkAt(screenToBlockZ(e.getY()));
+                    // fill the gap between mouse events so a fast stroke has no holes
+                    int steps = Math.max(Math.abs(cx - lastPaintCx), Math.abs(cz - lastPaintCz));
+                    for (int i = 1; i <= steps; i++) {
+                        paintAt(lastPaintCx + Math.round((cx - lastPaintCx) * (float) i / steps),
+                                lastPaintCz + Math.round((cz - lastPaintCz) * (float) i / steps));
+                    }
+                    lastPaintCx = cx;
+                    lastPaintCz = cz;
+                } else if (tool == Tool.SELECT && SwingUtilities.isLeftMouseButton(e) && index != null) {
                     if (!rectSelecting && Math.abs(e.getX() - dragStartX) + Math.abs(e.getY() - dragStartY) > 4) rectSelecting = true;
                     if (rectSelecting) {
                         selectRect = new Rectangle(Math.min(dragStartX, e.getX()), Math.min(dragStartY, e.getY()),
@@ -97,11 +165,31 @@ public final class MapPanel extends JComponent {
 
             @Override
             public void mouseReleased(MouseEvent e) {
-                if (panning) {
+                if (panning && SwingUtilities.isMiddleMouseButton(e)) {
                     panning = false;
+                    setCursor(Cursor.getDefaultCursor());
                     return;
                 }
-                if (!SwingUtilities.isLeftMouseButton(e) || index == null) return;
+                if (stroke != null) {
+                    WorldModel.ChunkCommand done = stroke;
+                    stroke = null;
+                    model.push(done);
+                    return;
+                }
+                if (areaActive) {
+                    areaActive = false;
+                    WorldModel.ChunkCommand area = model.new ChunkCommand(dim);
+                    for (int z = Math.min(areaZ0, areaZ1); z <= Math.max(areaZ0, areaZ1); z++) {
+                        for (int x = Math.min(areaX0, areaX1); x <= Math.max(areaX0, areaX1); x++) {
+                            long k = DimensionIndex.key(x, z);
+                            if (model.paintable(dim, k)) area.change(k, WorldModel.brushed(model.tags(dim, k), brush, areaErase));
+                        }
+                    }
+                    repaint();
+                    model.push(area);
+                    return;
+                }
+                if (tool != Tool.SELECT || !SwingUtilities.isLeftMouseButton(e) || index == null) return;
                 boolean add = e.isShiftDown(), toggle = e.isControlDown() || e.isMetaDown();
                 if (rectSelecting && selectRect != null) {
                     int cx0 = chunkAt(screenToBlockX(selectRect.x)), cz0 = chunkAt(screenToBlockZ(selectRect.y));
@@ -131,6 +219,8 @@ public final class MapPanel extends JComponent {
                 selectRect = null;
                 repaint();
                 onSelection.accept(Set.copyOf(selection));
+                recordSelection(selectionBefore);
+                selectionBefore = null;
             }
 
             @Override
@@ -140,6 +230,8 @@ public final class MapPanel extends JComponent {
 
             @Override
             public void mouseExited(MouseEvent e) {
+                hoverCx = Integer.MIN_VALUE;
+                repaint();
                 onHover.accept(null);
             }
 
@@ -155,11 +247,6 @@ public final class MapPanel extends JComponent {
             @Override
             public void keyPressed(KeyEvent e) {
                 switch (e.getKeyCode()) {
-                    case KeyEvent.VK_ESCAPE -> {
-                        selection.clear();
-                        repaint();
-                        onSelection.accept(Set.of());
-                    }
                     case KeyEvent.VK_PLUS, KeyEvent.VK_ADD, KeyEvent.VK_EQUALS -> zoomAt(1, getWidth() / 2, getHeight() / 2);
                     case KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT -> zoomAt(-1, getWidth() / 2, getHeight() / 2);
                     default -> { }
@@ -175,22 +262,161 @@ public final class MapPanel extends JComponent {
 
     public void setOnZoom(Runnable r) { onZoom = r; }
 
-    /** Shows a dimension. Keeps the view position if {@code keepView}, otherwise centres on its chunks. */
-    public void show(DimensionIndex idx, RegionCatalog cat, boolean keepView) {
-        if (tiles != null) tiles.close();
-        index = idx;
-        catalog = cat;
-        selection.clear();
-        tagged.clear();
-        tiles = idx == null ? null : new TileCache(idx, () -> SwingUtilities.invokeLater(this::repaint));
-        if (idx != null) {
-            for (DimensionIndex.ChunkInfo c : idx.chunks.values()) if (!c.tags().isEmpty()) tagged.add(c);
-            if (!keepView) centreOnChunks();
-        }
+    /** Called when the user paints with the Brush tool but no brush is picked. */
+    public void setOnNoBrush(Runnable r) { onNoBrush = r; }
+
+    public void setTool(Tool t) {
+        tool = t;
+        rectSelecting = false;
+        selectRect = null;
+        areaActive = false;
         repaint();
-        onSelection.accept(Set.of());
     }
 
+    public Tool tool() {
+        return tool;
+    }
+
+    public void setBrush(RegionCatalog.Entry e) {
+        brush = e;
+        repaint();
+    }
+
+    public void setBrushSize(int n) {
+        brushSize = Math.max(1, Math.min(8, n));
+        repaint();
+    }
+
+    /** Shows a dimension of the model. Keeps the view position if {@code keepView}, otherwise centres on its chunks. */
+    public void show(WorldModel m, String dimension, boolean keepView) {
+        if (tiles != null) tiles.close();
+        if (m != model) selections.clear(); // another world: forget the old selections
+        model = m;
+        dim = dimension;
+        index = m == null || dimension == null ? null : m.indexes.get(dimension);
+        selection = dimension == null ? new LinkedHashSet<>() : selections.computeIfAbsent(dimension, d -> new LinkedHashSet<>());
+        tiles = index == null ? null : new TileCache(index, () -> SwingUtilities.invokeLater(this::repaint));
+        if (index != null && !keepView) centreOnChunks();
+        repaint();
+        onSelection.accept(Set.copyOf(selection));
+    }
+
+    /** A selection change as an undo step (restores the selection of that dimension). */
+    private void recordSelection(Set<Long> before) {
+        if (before == null || model == null || before.equals(selection)) return;
+        String d = dim;
+        Set<Long> after = new LinkedHashSet<>(selection);
+        Set<Long> was = new LinkedHashSet<>(before);
+        model.pushCommand(new com.jordi.trikivalscreatures.regiontool.edit.History.Command() {
+            @Override
+            public void undo() {
+                restoreSelection(d, was);
+            }
+
+            @Override
+            public void redo() {
+                restoreSelection(d, after);
+            }
+        });
+    }
+
+    private void restoreSelection(String d, Set<Long> keys) {
+        Set<Long> target = selections.computeIfAbsent(d, x -> new LinkedHashSet<>());
+        target.clear();
+        target.addAll(keys);
+        if (d.equals(dim)) {
+            repaint();
+            onSelection.accept(Set.copyOf(selection));
+        }
+    }
+
+    // ---- Selection menu (each one is an undo step) ----
+
+    /** Selection > Select All: every fully generated chunk of this dimension. */
+    public void selectAll() {
+        changeSelection(all -> all);
+    }
+
+    /** Selection > Clear Selection (Esc). */
+    public void clearSelection() {
+        changeSelection(all -> Set.of());
+    }
+
+    /** Selection > Invert Selection: the fully generated chunks that weren't selected. */
+    public void invertSelection() {
+        Set<Long> was = new LinkedHashSet<>(selection);
+        changeSelection(all -> {
+            Set<Long> out = new LinkedHashSet<>(all);
+            out.removeAll(was);
+            return out;
+        });
+    }
+
+    private void changeSelection(java.util.function.UnaryOperator<Set<Long>> fromFull) {
+        if (index == null) return;
+        Set<Long> full = new LinkedHashSet<>();
+        for (Map.Entry<Long, DimensionIndex.ChunkInfo> e : index.chunks.entrySet()) {
+            if (WorldModel.FULL.equals(e.getValue().status())) full.add(e.getKey());
+        }
+        Set<Long> before = new LinkedHashSet<>(selection);
+        Set<Long> next = fromFull.apply(full);
+        selection.clear();
+        selection.addAll(next);
+        repaint();
+        onSelection.accept(Set.copyOf(selection));
+        recordSelection(before);
+    }
+
+    // ---- View menu ----
+
+    /** View > Chunk Grid / Region Grid: off = never drawn; on = drawn when zoomed in enough. */
+    public void setGrids(boolean chunks, boolean regions) {
+        chunkGrid = chunks;
+        regionGrid = regions;
+        repaint();
+    }
+
+    /** View > Go To: centres the map on a block and marks it for a moment. */
+    public void goTo(double blockX, double blockZ) {
+        centerX = blockX + 0.5;
+        centerZ = blockZ + 0.5;
+        mark = new double[]{blockX + 0.5, blockZ + 0.5};
+        if (markTimer != null) markTimer.stop();
+        markTimer = new javax.swing.Timer(2500, e -> {
+            mark = null;
+            repaint();
+        });
+        markTimer.setRepeats(false);
+        markTimer.start();
+        repaint();
+    }
+
+    /** View > Reset Zoom: back to 100%, keeping the centre. */
+    public void resetZoom() {
+        zoom = DEFAULT_ZOOM;
+        repaint();
+        onZoom.run();
+    }
+
+    /** The block at the centre of the view {x, z}. */
+    public double[] centre() {
+        return new double[]{centerX, centerZ};
+    }
+
+    /** The view (centre and zoom), to put it back after View > Reload World. */
+    public double[] view() {
+        return new double[]{centerX, centerZ, zoom};
+    }
+
+    public void setView(double[] v) {
+        centerX = v[0];
+        centerZ = v[1];
+        zoom = (int) v[2];
+        repaint();
+        onZoom.run();
+    }
+
+    /** Repaint after region data or eyes changed. */
     public void refreshOverlay() {
         repaint();
     }
@@ -199,14 +425,26 @@ public final class MapPanel extends JComponent {
         return Set.copyOf(selection);
     }
 
+    public String zoomLabel() {
+        double s = SCALES[zoom];
+        return s >= 1 ? Math.round(s * 100) + "%" : (Math.round(s * 1000) / 10.0) + "%";
+    }
+
     /** Screen point (inside this panel) of a chunk's centre. Used by the automated UI checks. */
     public java.awt.Point chunkCentre(int cx, int cz) {
         return new java.awt.Point((int) Math.round(blockToScreenX(cx * 16 + 8)), (int) Math.round(blockToScreenZ(cz * 16 + 8)));
     }
 
-    public String zoomLabel() {
-        double s = SCALES[zoom];
-        return s >= 1 ? Math.round(s * 100) + "%" : (Math.round(s * 1000) / 10.0) + "%";
+    private void paintAt(int cx, int cz) {
+        int lo = (brushSize - 1) / 2, hi = brushSize / 2;
+        for (int z = cz - lo; z <= cz + hi; z++) {
+            for (int x = cx - lo; x <= cx + hi; x++) {
+                long k = DimensionIndex.key(x, z);
+                if (!model.paintable(dim, k)) continue;
+                stroke.change(k, WorldModel.brushed(model.tags(dim, k), brush, strokeErase));
+            }
+        }
+        repaint();
     }
 
     private void centreOnChunks() {
@@ -215,9 +453,9 @@ public final class MapPanel extends JComponent {
             return;
         }
         long minX = Long.MAX_VALUE, maxX = Long.MIN_VALUE, minZ = Long.MAX_VALUE, maxZ = Long.MIN_VALUE;
-        boolean anyFull = index.chunks.values().stream().anyMatch(c -> "minecraft:full".equals(c.status()));
+        boolean anyFull = index.chunks.values().stream().anyMatch(c -> WorldModel.FULL.equals(c.status()));
         for (DimensionIndex.ChunkInfo c : index.chunks.values()) {
-            if (anyFull && !"minecraft:full".equals(c.status())) continue;
+            if (anyFull && !WorldModel.FULL.equals(c.status())) continue;
             minX = Math.min(minX, c.x()); maxX = Math.max(maxX, c.x());
             minZ = Math.min(minZ, c.z()); maxZ = Math.max(maxZ, c.z());
         }
@@ -248,6 +486,12 @@ public final class MapPanel extends JComponent {
 
     private void hover(int sx, int sy) {
         if (index == null) return;
+        int cx = chunkAt(screenToBlockX(sx)), cz = chunkAt(screenToBlockZ(sy));
+        if (tool != Tool.SELECT && (cx != hoverCx || cz != hoverCz)) {
+            hoverCx = cx;
+            hoverCz = cz;
+            repaint();
+        }
         onHover.accept(new long[]{(long) Math.floor(screenToBlockX(sx)), (long) Math.floor(screenToBlockZ(sy))});
     }
 
@@ -266,6 +510,20 @@ public final class MapPanel extends JComponent {
         g.setColor(Theme.MAP_BG);
         g.fillRect(0, 0, getWidth(), getHeight());
         if (index == null) {
+            // no world: the drop hint in the middle
+            if (model == null) {
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                String[] lines = {Texts.t("map.empty"), Texts.t("map.dropHint")};
+                java.awt.Font[] fonts = {Theme.fontTitle, Theme.font};
+                int y = getHeight() / 2 - 14;
+                for (int i = 0; i < 2; i++) {
+                    g.setFont(fonts[i]);
+                    g.setColor(i == 0 ? Theme.TEXT_DIM : Theme.TEXT_FAINT);
+                    java.awt.FontMetrics fm = g.getFontMetrics();
+                    g.drawString(lines[i], (getWidth() - fm.stringWidth(lines[i])) / 2, y);
+                    y += fm.getHeight() + 6;
+                }
+            }
             g.dispose();
             return;
         }
@@ -292,19 +550,30 @@ public final class MapPanel extends JComponent {
             }
         }
 
-        // region overlay: region = coloured fill, subregion = hatching in its colour (no outlines: Jordi, 2026-12-13)
         int cx0 = chunkAt(screenToBlockX(0)) - 1, cx1 = chunkAt(screenToBlockX(getWidth())) + 1;
         int cz0 = chunkAt(screenToBlockZ(0)) - 1, cz1 = chunkAt(screenToBlockZ(getHeight())) + 1;
+
+        // partly generated chunks: greyed out, can't be painted (decision 29)
+        g.setColor(Theme.PARTIAL);
+        for (long k : model.partial(dim)) {
+            int x = DimensionIndex.keyX(k), z = DimensionIndex.keyZ(k);
+            if (x < cx0 || x > cx1 || z < cz0 || z > cz1) continue;
+            g.fill(new Rectangle2D.Double(blockToScreenX(x * 16.0), blockToScreenZ(z * 16.0), chunkPx, chunkPx));
+        }
+
+        // region overlay: region = coloured fill, subregion = hatching in its colour (no outlines: Jordi, 2026-12-13)
         Composite normal = g.getComposite();
-        for (DimensionIndex.ChunkInfo c : tagged) {
-            if (c.x() < cx0 || c.x() > cx1 || c.z() < cz0 || c.z() > cz1) continue;
-            Rectangle2D r = new Rectangle2D.Double(blockToScreenX(c.x() * 16.0), blockToScreenZ(c.z() * 16.0), chunkPx, chunkPx);
-            ChunkTags t = c.tags();
+        RegionCatalog catalog = model.catalog;
+        for (long k : model.tagged(dim)) {
+            int x = DimensionIndex.keyX(k), z = DimensionIndex.keyZ(k);
+            if (x < cx0 || x > cx1 || z < cz0 || z > cz1) continue;
+            Rectangle2D r = new Rectangle2D.Double(blockToScreenX(x * 16.0), blockToScreenZ(z * 16.0), chunkPx, chunkPx);
+            ChunkTags t = model.tags(dim, k);
             if (t.region() != null) {
                 RegionCatalog.Entry e = catalog.get(RegionCatalog.Kind.REGION, t.region());
-                if (e != null && e.visible) {
-                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.42f));
-                    g.setColor(Theme.rgb(e.colour));
+                if (e == null || e.visible) {
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Theme.regionOpacity));
+                    g.setColor(e == null ? Color.GRAY : Theme.rgb(e.colour));
                     g.fill(r);
                     g.setComposite(normal);
                 }
@@ -313,16 +582,16 @@ public final class MapPanel extends JComponent {
             for (String sub : t.subregions()) {
                 RegionCatalog.Entry e = catalog.get(RegionCatalog.Kind.SUBREGION, sub);
                 int variant = i++ % 4;
-                if (e == null || !e.visible || chunkPx < 3) continue;
-                g.setPaint(hatch(e.colour, variant));
+                if ((e != null && !e.visible) || chunkPx < 3) continue;
+                g.setPaint(hatch(e == null ? 0x9E9E9E : e.colour, variant));
                 g.fill(r);
             }
         }
 
         // grids
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
-        if (chunkPx >= 8) {
-            g.setColor(new Color(0, 0, 0, 45));
+        if (chunkGrid && chunkPx >= 8) {
+            g.setColor(Theme.CHUNK_GRID);
             for (int cx = cx0; cx <= cx1; cx++) {
                 int x = (int) Math.round(blockToScreenX(cx * 16.0));
                 g.drawLine(x, 0, x, getHeight());
@@ -332,8 +601,8 @@ public final class MapPanel extends JComponent {
                 g.drawLine(0, z, getWidth(), z);
             }
         }
-        if (regionPx >= 24) {
-            g.setColor(new Color(0, 0, 0, 110));
+        if (regionGrid && regionPx >= 24) {
+            g.setColor(Theme.REGION_GRID);
             g.setStroke(new BasicStroke(regionPx >= 256 ? 2f : 1f));
             for (int rx = rx0; rx <= rx1 + 1; rx++) {
                 int x = (int) Math.round(blockToScreenX(rx * 512.0));
@@ -352,25 +621,67 @@ public final class MapPanel extends JComponent {
                 int x = DimensionIndex.keyX(k), z = DimensionIndex.keyZ(k);
                 if (x < cx0 || x > cx1 || z < cz0 || z > cz1) continue;
                 Rectangle2D r = new Rectangle2D.Double(blockToScreenX(x * 16.0), blockToScreenZ(z * 16.0), chunkPx, chunkPx);
-                g.setColor(new Color(255, 255, 255, 60));
+                g.setColor(Theme.withAlpha(Theme.SELECTION.getRGB(), 60));
                 g.fill(r);
                 if (chunkPx >= 4) {
-                    g.setColor(Color.WHITE);
+                    g.setColor(Theme.SELECTION);
                     g.draw(new Rectangle2D.Double(r.getX() + 1, r.getY() + 1, Math.max(1, chunkPx - 2), Math.max(1, chunkPx - 2)));
                 }
             }
         }
         if (selectRect != null) {
-            g.setColor(new Color(255, 255, 255, 40));
+            g.setColor(Theme.withAlpha(Theme.PREVIEW.getRGB(), 40));
             g.fill(selectRect);
-            g.setColor(Color.WHITE);
+            g.setColor(Theme.PREVIEW);
             g.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{4f, 3f}, 0f));
             g.draw(selectRect);
+        }
+
+        // area tool: the rectangle that will be painted (or erased, red outline) on release
+        if (areaActive) {
+            int x0 = Math.min(areaX0, areaX1), x1 = Math.max(areaX0, areaX1), z0 = Math.min(areaZ0, areaZ1), z1 = Math.max(areaZ0, areaZ1);
+            Rectangle2D r = new Rectangle2D.Double(blockToScreenX(x0 * 16.0), blockToScreenZ(z0 * 16.0), chunkPx * (x1 - x0 + 1), chunkPx * (z1 - z0 + 1));
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(areaErase ? new Color(0, 0, 0, 70) : Theme.withAlpha(brush.colour, 70));
+            g.fill(r);
+            g.setStroke(new BasicStroke(2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{6f, 4f}, 0f));
+            g.setColor(areaErase ? Theme.ERROR : Theme.PREVIEW);
+            g.draw(r);
+        }
+
+        // brush footprint (Area tool: one chunk, before dragging)
+        if (tool != Tool.SELECT && !areaActive && hoverCx != Integer.MIN_VALUE) {
+            int size = tool == Tool.BRUSH ? brushSize : 1;
+            int lo = (size - 1) / 2, hi = size / 2;
+            Rectangle2D r = new Rectangle2D.Double(blockToScreenX((hoverCx - lo) * 16.0), blockToScreenZ((hoverCz - lo) * 16.0),
+                    chunkPx * (lo + hi + 1), chunkPx * (lo + hi + 1));
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int rgb = brush == null ? 0xFFFFFF : brush.colour;
+            g.setColor(Theme.withAlpha(rgb, 50));
+            g.fill(r);
+            g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{5f, 3f}, 0f));
+            g.setColor(Theme.PREVIEW);
+            g.draw(r);
+        }
+
+        // View > Go To: a target on the spot for a moment
+        if (mark != null) {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            double mx = blockToScreenX(mark[0]), mz = blockToScreenZ(mark[1]);
+            for (int pass = 0; pass < 2; pass++) {
+                g.setColor(pass == 0 ? new Color(0, 0, 0, 160) : Theme.PREVIEW);
+                g.setStroke(new BasicStroke(pass == 0 ? 4f : 2f));
+                g.draw(new java.awt.geom.Ellipse2D.Double(mx - 12, mz - 12, 24, 24));
+                g.draw(new java.awt.geom.Line2D.Double(mx - 20, mz, mx - 6, mz));
+                g.draw(new java.awt.geom.Line2D.Double(mx + 6, mz, mx + 20, mz));
+                g.draw(new java.awt.geom.Line2D.Double(mx, mz - 20, mx, mz - 6));
+                g.draw(new java.awt.geom.Line2D.Double(mx, mz + 6, mx, mz + 20));
+            }
         }
         g.dispose();
     }
 
-    /** Hatching for a subregion: 0 = "/", 1 = "\", 2 = "|", 3 = "-". Anchored to the world so it doesn't slide when panning. */
+    /** Hatching for a subregion: 0 = "/", 1 = "\\", 2 = "|", 3 = "-". Anchored to the world so it doesn't slide when panning. */
     private TexturePaint hatch(int rgb, int variant) {
         long key = ((long) rgb << 8) | variant;
         TexturePaint base = hatchCache.computeIfAbsent(key, k -> {

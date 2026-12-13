@@ -73,6 +73,11 @@ public final class RegionSpawns {
         return data.list;
     }
 
+    /** The loaded entries of one creature (all data packs merged, the mod's own included); empty if none. */
+    public static List<RegionSpawnEntry> entriesOf(EntityType<?> type) {
+        return data.spawns.getOrDefault(type, List.of());
+    }
+
     /** Our creatures that have a spawn file with at least one entry. */
     public static List<EntityType<?>> creaturesWithEntries() {
         return List.copyOf(data.spawns.keySet());

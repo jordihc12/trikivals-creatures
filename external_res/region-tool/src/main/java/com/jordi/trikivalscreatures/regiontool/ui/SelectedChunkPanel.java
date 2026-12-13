@@ -29,9 +29,11 @@ import java.util.Set;
  */
 public final class SelectedChunkPanel extends JPanel {
 
-    private static final int MAX_LISTED = 300;
+    private static final int MAX_LISTED = 200;
 
     private final Content content = new Content();
+    private com.jordi.trikivalscreatures.regiontool.edit.WorldModel model;
+    private String dim;
     private DimensionIndex index;
     private RegionCatalog catalog;
     private Set<Long> selection = Set.of();
@@ -49,10 +51,17 @@ public final class SelectedChunkPanel extends JPanel {
         setPreferredSize(new Dimension(310, 100));
     }
 
-    public void setWorld(DimensionIndex idx, RegionCatalog cat) {
-        index = idx;
-        catalog = cat;
+    public void setWorld(com.jordi.trikivalscreatures.regiontool.edit.WorldModel m, String dimension) {
+        model = m;
+        dim = dimension;
+        index = m == null || dimension == null ? null : m.indexes.get(dimension);
+        catalog = m == null ? null : m.catalog;
         show(Set.of());
+    }
+
+    /** Shows the current selection again (after the region data changed). */
+    public void refresh() {
+        show(selection);
     }
 
     public void applyTexts() {
@@ -91,7 +100,7 @@ public final class SelectedChunkPanel extends JPanel {
         JLabel biome = new JLabel(" ");
         content.add(field(Texts.t("chunk.surface"), surface));
         content.add(field(Texts.t("chunk.biome"), biome));
-        sections(info == null ? ChunkTags.EMPTY : info.tags());
+        sections(model.tags(dim, key));
         detailsJob = new SwingWorker<>() {
             @Override
             protected ChunkDetails doInBackground() throws Exception {
@@ -135,7 +144,7 @@ public final class SelectedChunkPanel extends JPanel {
             pos.setForeground(Theme.TEXT);
             pos.setBorder(BorderFactory.createEmptyBorder(6, 14, 2, 14));
             content.add(left(pos));
-            compactTags(index.tagsAt(DimensionIndex.keyX(k), DimensionIndex.keyZ(k)));
+            compactTags(model.tags(dim, k));
         }
     }
 
@@ -180,7 +189,7 @@ public final class SelectedChunkPanel extends JPanel {
         p.setOpaque(false);
         p.setBorder(BorderFactory.createEmptyBorder(12, 14, 4, 14));
         JLabel l = new JLabel(text);
-        l.setFont(Theme.fontBold.deriveFont(11.5f));
+        l.setFont(Theme.fontBold.deriveFont(Theme.size(11.5f)));
         l.setForeground(Theme.ACCENT);
         p.add(l, BorderLayout.WEST);
         JPanel line = new JPanel() {

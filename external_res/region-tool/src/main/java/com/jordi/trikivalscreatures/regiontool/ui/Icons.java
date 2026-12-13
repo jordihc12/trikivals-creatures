@@ -111,6 +111,88 @@ public final class Icons {
         };
     }
 
+    /** Toolbar icon kinds for {@link #tool}. */
+    public enum Tool { SELECT, BRUSH, AREA, UNDO, REDO }
+
+    /** 18 x 18 toolbar icons: arrow pointer (Select), paintbrush (Brush), filled dashed rectangle (Area), curved arrows (Undo / Redo). */
+    public static Icon tool(Tool kind) {
+        return new Icon() {
+            @Override
+            public void paintIcon(Component comp, Graphics g, int x, int y) {
+                Graphics2D g2 = smooth(g);
+                g2.translate(x, y);
+                Color c = !comp.isEnabled() ? Theme.TEXT_FAINT
+                        : Theme.TEXT;
+                g2.setColor(c);
+                g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                switch (kind) {
+                    case SELECT -> {
+                        Path2D p = new Path2D.Double();
+                        p.moveTo(4, 2);
+                        p.lineTo(4, 15);
+                        p.lineTo(7.5, 11.5);
+                        p.lineTo(10, 16.5);
+                        p.lineTo(12, 15.5);
+                        p.lineTo(9.6, 10.6);
+                        p.lineTo(14.5, 10.6);
+                        p.closePath();
+                        g2.fill(p);
+                    }
+                    case BRUSH -> {
+                        g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                        g2.drawLine(15, 3, 8, 10);
+                        Path2D tip = new Path2D.Double();
+                        tip.moveTo(8.8, 9.2);
+                        tip.lineTo(10.8, 11.2);
+                        tip.curveTo(10, 14.5, 6.5, 16.5, 2.5, 16);
+                        tip.curveTo(4.5, 14.5, 4.5, 11.5, 8.8, 9.2);
+                        tip.closePath();
+                        g2.fill(tip);
+                    }
+                    case AREA -> {
+                        g2.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), 90));
+                        g2.fillRect(3, 4, 12, 10);
+                        g2.setColor(c);
+                        g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{2.5f, 2f}, 0f));
+                        g2.drawRect(2, 3, 14, 12);
+                    }
+                    case UNDO, REDO -> {
+                        boolean undo = kind == Tool.UNDO;
+                        Graphics2D g3 = (Graphics2D) g2.create();
+                        if (!undo) {
+                            g3.translate(18, 0);
+                            g3.scale(-1, 1);
+                        }
+                        Path2D p = new Path2D.Double();
+                        p.moveTo(4, 7);
+                        p.lineTo(11, 7);
+                        p.curveTo(14.5, 7, 16, 9.5, 16, 11.5);
+                        p.curveTo(16, 13.5, 14.5, 15.5, 11, 15.5);
+                        p.lineTo(7, 15.5);
+                        g3.draw(p);
+                        Path2D head = new Path2D.Double();
+                        head.moveTo(7.5, 3);
+                        head.lineTo(3, 7);
+                        head.lineTo(7.5, 11);
+                        g3.draw(head);
+                        g3.dispose();
+                    }
+                }
+                g2.dispose();
+            }
+
+            @Override
+            public int getIconWidth() {
+                return 18;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return 18;
+            }
+        };
+    }
+
     /** Sidebar toggle icon: a frame with the left or right column filled. */
     public static Icon sidebar(boolean left) {
         return new Icon() {
@@ -164,6 +246,38 @@ public final class Icons {
             @Override
             public int getIconHeight() {
                 return 16;
+            }
+        };
+    }
+
+    /**
+     * Menu item mark: a check (check items) or a dot (radio items) when selected, nothing otherwise. Plain items and
+     * submenus get the empty one so every text starts in the same column.
+     */
+    public static javax.swing.Icon menuMark(int kind) {
+        return new javax.swing.Icon() {
+            @Override
+            public void paintIcon(java.awt.Component c, Graphics g, int x, int y) {
+                if (kind == 0 || !(c instanceof javax.swing.AbstractButton b) || !b.isSelected()) return;
+                Graphics2D g2 = smooth(g);
+                g2.setColor(b.isEnabled() ? Theme.TEXT : Theme.TEXT_FAINT);
+                if (kind == 1) {
+                    g2.setStroke(new java.awt.BasicStroke(1.8f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+                    g2.drawPolyline(new int[]{x + 2, x + 5, x + 11}, new int[]{y + 7, y + 10, y + 3}, 3);
+                } else {
+                    g2.fillOval(x + 4, y + 4, 6, 6);
+                }
+                g2.dispose();
+            }
+
+            @Override
+            public int getIconWidth() {
+                return 14;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return 14;
             }
         };
     }

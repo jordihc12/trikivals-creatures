@@ -21,6 +21,20 @@ public final class Settings {
     public final List<String> recentWorlds = new ArrayList<>();
     public boolean leftBarVisible = true;
     public boolean rightBarVisible = true;
+    /** Grid toggles (View menu): on = drawn when zoomed in enough, off = never. */
+    public boolean chunkGrid = true;
+    public boolean regionGrid = true;
+    /** Settings > Theme: "dark", "light", "high-contrast" or "custom". */
+    public String theme = "dark";
+    /** The custom theme: role name -> RGB. Empty = a copy of Dark. */
+    public final Map<String, Integer> customColours = new LinkedHashMap<>();
+    /** Settings > General: region fill opacity on the map (20-80 %) and text size (90-130 %). */
+    public int regionOpacity = 42;
+    public int textSize = 100;
+    /** Settings > Shortcuts: only the changed ones, action name -> key ("ctrl pressed G", "" = none). */
+    public final Map<String, String> shortcuts = new LinkedHashMap<>();
+    /** How many worlds File > Open Recent keeps. */
+    public static final int MAX_RECENT = 5;
 
     public static Path dataFolder() {
         String override = System.getProperty("tvc.regiontool.data");
@@ -51,6 +65,21 @@ public final class Settings {
                     if (recent != null) for (Object o : recent) if (o instanceof String str) s.recentWorlds.add(str);
                     if (m.get("leftBarVisible") instanceof Boolean b) s.leftBarVisible = b;
                     if (m.get("rightBarVisible") instanceof Boolean b) s.rightBarVisible = b;
+                    if (m.get("chunkGrid") instanceof Boolean b) s.chunkGrid = b;
+                    if (m.get("regionGrid") instanceof Boolean b) s.regionGrid = b;
+                    if (Json.str(m.get("theme")) != null) s.theme = Json.str(m.get("theme"));
+                    Map<String, Object> cc = Json.obj(m.get("customColours"));
+                    if (cc != null) for (Map.Entry<String, Object> e : cc.entrySet()) {
+                        Integer rgb = parseColour(Json.str(e.getValue()));
+                        if (rgb != null) s.customColours.put(e.getKey(), rgb);
+                    }
+                    if (m.get("regionOpacity") instanceof Number n) s.regionOpacity = Math.max(20, Math.min(80, n.intValue()));
+                    if (m.get("textSize") instanceof Number n) s.textSize = Math.max(90, Math.min(130, n.intValue()));
+                    Map<String, Object> sc = Json.obj(m.get("shortcuts"));
+                    if (sc != null) for (Map.Entry<String, Object> e : sc.entrySet()) {
+                        if (Json.str(e.getValue()) != null) s.shortcuts.put(e.getKey(), Json.str(e.getValue()));
+                    }
+                    while (s.recentWorlds.size() > MAX_RECENT) s.recentWorlds.remove(s.recentWorlds.size() - 1);
                 }
             }
         } catch (IOException | RuntimeException e) {
@@ -68,6 +97,15 @@ public final class Settings {
         m.put("recentWorlds", new ArrayList<Object>(recentWorlds));
         m.put("leftBarVisible", leftBarVisible);
         m.put("rightBarVisible", rightBarVisible);
+        m.put("chunkGrid", chunkGrid);
+        m.put("regionGrid", regionGrid);
+        m.put("theme", theme);
+        Map<String, Object> cc = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> e : customColours.entrySet()) cc.put(e.getKey(), colourText(e.getValue()));
+        m.put("customColours", cc);
+        m.put("regionOpacity", regionOpacity);
+        m.put("textSize", textSize);
+        m.put("shortcuts", new LinkedHashMap<String, Object>(shortcuts));
         try {
             Files.createDirectories(dataFolder());
             Files.writeString(file(), Json.write(m), StandardCharsets.UTF_8);
@@ -76,10 +114,20 @@ public final class Settings {
         }
     }
 
+    /** "#1E2227" -> 0x1E2227, or null. */
+    public static Integer parseColour(String s) {
+        if (s == null || !s.matches("#?[0-9a-fA-F]{6}")) return null;
+        return Integer.parseInt(s.startsWith("#") ? s.substring(1) : s, 16);
+    }
+
+    public static String colourText(int rgb) {
+        return String.format(Locale.ROOT, "#%06X", rgb & 0xFFFFFF);
+    }
+
     public void addRecent(Path world) {
         String w = world.toAbsolutePath().toString();
         recentWorlds.remove(w);
         recentWorlds.add(0, w);
-        while (recentWorlds.size() > 8) recentWorlds.remove(recentWorlds.size() - 1);
+        while (recentWorlds.size() > MAX_RECENT) recentWorlds.remove(recentWorlds.size() - 1);
     }
 }

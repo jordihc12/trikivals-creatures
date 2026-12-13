@@ -6,15 +6,14 @@ import java.util.Map;
 
 /**
  * The known regions and subregions ({@code data/trikivals-creatures/regions/regions.json}), shared by the mod and
- * the chunk-editing tool. Ids are lowercase and unique; names (with accents) are only for display; colours are the
- * tool's palette.
+ * the Region Tool. Ids are lowercase and unique; names (with accents) are only for display. (No colours: the tool
+ * picks them itself, claude/region-tool.md decision 21.)
  */
 public record RegionList(Map<String, Info> regions, Map<String, Info> subregions) {
 
     public static final RegionList EMPTY = new RegionList(Map.of(), Map.of());
 
-    /** @param color "#RRGGBB" (only used by the tool) */
-    public record Info(String id, String name, String color) {}
+    public record Info(String id, String name) {}
 
     public RegionList {
         regions = Collections.unmodifiableMap(new LinkedHashMap<>(regions));

@@ -12,6 +12,7 @@ import javax.swing.Scrollable;
 import javax.swing.ToolTipManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -20,14 +21,14 @@ import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
- * One list of the left bar (regions or subregions): a title, the grouped entries in a scroll box,
- * a separator line and the Create button. Groups fold with the arrow next to their name (in the list
- * only, not on the map); eye buttons show or hide entries on the map, per entry and per group.
+ * One list of the left bar (regions or subregions): a title, the grouped entries in a scroll box, a separator line
+ * and the Create button. Groups fold with the arrow next to their name (list only, not the map); eye buttons show or
+ * hide entries on the map, per entry and per group; clicking a name picks it as the brush; Edit opens the pop-up.
  */
 public final class RegionListPanel extends JPanel {
 
@@ -35,10 +36,12 @@ public final class RegionListPanel extends JPanel {
     private final JLabel title = new JLabel();
     private final JButton create = new JButton();
     private final Rows rows = new Rows();
-    private final JScrollPane scroll;
     private RegionCatalog catalog;
-    private final Map<String, Boolean> folded = new HashMap<>();
+    private RegionCatalog.Entry brush;
     private Runnable onVisibility = () -> { };
+    private Consumer<RegionCatalog.Entry> onBrush = e -> { };
+    private Consumer<RegionCatalog.Entry> onEdit = e -> { };
+    private Runnable onCreate = () -> { };
 
     public RegionListPanel(RegionCatalog.Kind kind) {
         super(new BorderLayout());
@@ -48,7 +51,7 @@ public final class RegionListPanel extends JPanel {
         title.setForeground(Theme.TEXT);
         title.setBorder(BorderFactory.createEmptyBorder(10, 12, 6, 12));
         add(title, BorderLayout.NORTH);
-        scroll = new JScrollPane(rows, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        JScrollPane scroll = new JScrollPane(rows, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getViewport().setBackground(Theme.PANEL);
         scroll.getVerticalScrollBar().setUnitIncrement(16);
         scroll.getVerticalScrollBar().setPreferredSize(new Dimension(10, 0));
@@ -59,24 +62,38 @@ public final class RegionListPanel extends JPanel {
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
                 BorderFactory.createEmptyBorder(8, 12, 10, 12)));
         create.setEnabled(false);
+        create.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        create.addActionListener(e -> onCreate.run());
         bottom.add(create, BorderLayout.CENTER);
         add(bottom, BorderLayout.SOUTH);
         applyTexts();
     }
 
-    public void setOnVisibility(Runnable r) {
-        onVisibility = r;
-    }
+    public void setOnVisibility(Runnable r) { onVisibility = r; }
+    public void setOnBrush(Consumer<RegionCatalog.Entry> c) { onBrush = c; }
+    public void setOnEdit(Consumer<RegionCatalog.Entry> c) { onEdit = c; }
+    public void setOnCreate(Runnable r) { onCreate = r; }
 
     public void setCatalog(RegionCatalog c) {
         catalog = c;
+        create.setEnabled(c != null);
+        rows.rebuild();
+    }
+
+    /** The current brush (highlighted when it belongs to this list). */
+    public void setBrush(RegionCatalog.Entry e) {
+        brush = e;
+        rows.repaint();
+    }
+
+    public void refresh() {
         rows.rebuild();
     }
 
     public void applyTexts() {
         title.setText(Texts.t(kind == RegionCatalog.Kind.REGION ? "list.regions" : "list.subregions"));
-        create.setText(Texts.t("list.create"));
-        create.setToolTipText(Texts.t("list.notYet"));
+        create.setText(Texts.t(kind == RegionCatalog.Kind.REGION ? "list.createRegionButton" : "list.createSubregionButton"));
+        create.setToolTipText(Texts.t(kind == RegionCatalog.Kind.REGION ? "list.createRegion" : "list.createSubregion"));
         rows.rebuild();
     }
 
@@ -88,7 +105,7 @@ public final class RegionListPanel extends JPanel {
     }
 
     private final class Rows extends JComponent implements Scrollable {
-        static final int H = 26;
+        static final int H = 26, EDIT_W = 52;
         final List<Row> list = new ArrayList<>();
         int hover = -1;
 
@@ -100,6 +117,7 @@ public final class RegionListPanel extends JPanel {
                 public void mouseMoved(MouseEvent e) {
                     int h = e.getY() / H;
                     if (h != hover) { hover = h; repaint(); }
+                    setCursor(Cursor.getPredefinedCursor(h < list.size() ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
                 }
 
                 @Override
@@ -123,20 +141,20 @@ public final class RegionListPanel extends JPanel {
                 for (Map.Entry<String, List<RegionCatalog.Entry>> g : catalog.grouped(kind).entrySet()) {
                     if (g.getKey() == null && g.getValue().isEmpty()) continue;
                     list.add(new Row(g.getKey(), null, g.getValue()));
-                    if (!isFolded(g.getKey())) for (RegionCatalog.Entry e : g.getValue()) list.add(new Row(g.getKey(), e, null));
+                    if (!catalog.isFolded(kind, g.getKey())) for (RegionCatalog.Entry e : g.getValue()) list.add(new Row(g.getKey(), e, null));
                 }
             }
             revalidate();
             repaint();
         }
 
-        boolean isFolded(String group) {
-            return folded.getOrDefault(group == null ? "" : group, false);
-        }
-
         /** Group eye: open while at least one member is shown (Jordi's rule: closed only when all are hidden). */
         boolean groupVisible(Row r) {
             return r.members().stream().anyMatch(e -> e.visible);
+        }
+
+        boolean onEdit(int x) {
+            return x >= getWidth() - EDIT_W - 8 && x < getWidth() - 8;
         }
 
         void click(int x, int i) {
@@ -146,15 +164,21 @@ public final class RegionListPanel extends JPanel {
                 if (x >= 22 && x < 40) {
                     boolean show = !groupVisible(r);
                     r.members().forEach(e -> e.visible = show);
+                    catalog.save();
                     onVisibility.run();
                 } else {
-                    folded.put(r.group() == null ? "" : r.group(), !isFolded(r.group()));
+                    catalog.setFolded(kind, r.group(), !catalog.isFolded(kind, r.group()));
                     rebuild();
                     return;
                 }
             } else if (x >= 26 && x < 44) {
                 r.entry().visible = !r.entry().visible;
+                catalog.save();
                 onVisibility.run();
+            } else if (onEdit(x)) {
+                onEdit.accept(r.entry());
+            } else {
+                onBrush.accept(r.entry());
             }
             repaint();
         }
@@ -167,12 +191,18 @@ public final class RegionListPanel extends JPanel {
             int x = e.getX();
             if (r.isGroup()) {
                 if (x >= 22 && x < 40) return Texts.t(groupVisible(r) ? "list.eyeHide" : "list.eyeShow");
-                return Texts.t(isFolded(r.group()) ? "list.unfold" : "list.fold");
+                return Texts.t(catalog.isFolded(kind, r.group()) ? "list.unfold" : "list.fold");
             }
             if (x >= 26 && x < 44) return Texts.t(r.entry().visible ? "list.eyeHide" : "list.eyeShow");
-            if (x >= getWidth() - 60) return Texts.t("list.notYet");
+            if (onEdit(x)) return Texts.t("list.editHint");
             RegionCatalog.Entry en = r.entry();
-            return en.name + " (" + en.id + ") \u00b7 " + Texts.t("list.chunks", en.chunkCount);
+            return "<html><b>" + escape(en.name) + "</b> (" + escape(en.id) + ") \u00b7 " + Texts.t("list.chunks", en.chunkCount)
+                    + (en.spawns.isEmpty() ? "" : " \u00b7 " + Texts.t("list.creatures", en.spawns.size()))
+                    + "<br>" + Texts.t("list.brushHint") + "</html>";
+        }
+
+        private String escape(String s) {
+            return s.replace("&", "&amp;").replace("<", "&lt;");
         }
 
         @Override
@@ -194,13 +224,19 @@ public final class RegionListPanel extends JPanel {
             for (int i = 0; i < list.size(); i++) {
                 Row r = list.get(i);
                 int y = i * H;
-                if (i == hover) {
+                boolean isBrush = !r.isGroup() && r.entry() == brush;
+                if (isBrush) {
+                    g.setColor(Theme.ACCENT_DIM);
+                    g.fillRect(0, y, getWidth(), H);
+                    g.setColor(Theme.ACCENT);
+                    g.fillRect(0, y, 3, H);
+                } else if (i == hover) {
                     g.setColor(Theme.HOVER);
                     g.fillRect(0, y, getWidth(), H);
                 }
                 int base = y + (H + fm.getAscent() - fm.getDescent()) / 2;
                 if (r.isGroup()) {
-                    Icons.arrow(g, 7, y + 7, !isFolded(r.group()), Theme.TEXT_DIM);
+                    Icons.arrow(g, 7, y + 7, !catalog.isFolded(kind, r.group()), Theme.TEXT_DIM);
                     Icons.eye(g, 23, y + 5, groupVisible(r), Theme.TEXT_DIM);
                     g.setFont(Theme.fontBold);
                     g.setColor(Theme.TEXT);
@@ -215,20 +251,24 @@ public final class RegionListPanel extends JPanel {
                     Color eyeC = e.visible ? Theme.TEXT : Theme.TEXT_FAINT;
                     Icons.eye(g, 27, y + 5, e.visible, eyeC);
                     Icons.swatch(g, 49, y + 7, 12, e.colour, e.kind == RegionCatalog.Kind.SUBREGION, !e.visible);
-                    g.setFont(Theme.font);
+                    g.setFont(isBrush ? Theme.fontBold : Theme.font);
                     g.setColor(e.visible ? Theme.TEXT : Theme.TEXT_DIM);
-                    int editW = 52;
-                    String label = fit(g, e.name, getWidth() - 68 - editW - 12);
+                    String label = fit(g, e.name, getWidth() - 68 - EDIT_W - 34);
                     g.drawString(label, 68, base);
-                    // Edit button (enabled in step 2)
-                    int bx = getWidth() - editW - 8;
-                    g.setColor(Theme.BORDER);
-                    g.drawRoundRect(bx, y + 4, editW, H - 9, 6, 6);
+                    if (e.chunkCount == 0) {
+                        // not painted anywhere yet: small hollow dot
+                        g.setColor(Theme.TEXT_FAINT);
+                        g.drawOval(68 + g.getFontMetrics().stringWidth(label) + 6, y + H / 2 - 3, 6, 6);
+                    }
+                    int bx = getWidth() - EDIT_W - 8;
+                    boolean editHover = i == hover;
+                    g.setColor(editHover ? Theme.TEXT_DIM : Theme.BORDER);
+                    g.drawRoundRect(bx, y + 4, EDIT_W, H - 9, 6, 6);
                     g.setFont(Theme.fontSmall);
-                    g.setColor(Theme.TEXT_FAINT);
+                    g.setColor(editHover ? Theme.TEXT : Theme.TEXT_DIM);
                     String ed = Texts.t("list.edit");
                     FontMetrics sm = g.getFontMetrics();
-                    g.drawString(ed, bx + (editW - sm.stringWidth(ed)) / 2, y + 4 + (H - 9 + sm.getAscent() - sm.getDescent()) / 2);
+                    g.drawString(ed, bx + (EDIT_W - sm.stringWidth(ed)) / 2, y + 4 + (H - 9 + sm.getAscent() - sm.getDescent()) / 2);
                 }
             }
             g.dispose();
@@ -241,29 +281,10 @@ public final class RegionListPanel extends JPanel {
             return s + "\u2026";
         }
 
-        @Override
-        public Dimension getPreferredScrollableViewportSize() {
-            return getPreferredSize();
-        }
-
-        @Override
-        public int getScrollableUnitIncrement(Rectangle r, int o, int d) {
-            return H;
-        }
-
-        @Override
-        public int getScrollableBlockIncrement(Rectangle r, int o, int d) {
-            return r.height - H;
-        }
-
-        @Override
-        public boolean getScrollableTracksViewportWidth() {
-            return true;
-        }
-
-        @Override
-        public boolean getScrollableTracksViewportHeight() {
-            return false;
-        }
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return H; }
+        @Override public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return r.height - H; }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 }

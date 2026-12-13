@@ -45,7 +45,6 @@ public final class RegionDataLoader extends SinglePreparationResourceReloader<Re
     private static final ResourceFinder REGION_FILES = ResourceFinder.json("regions");
     private static final ResourceFinder SPAWN_FILES = ResourceFinder.json("region_spawns");
     private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9_-]+");
-    private static final Pattern COLOR_PATTERN = Pattern.compile("#[0-9A-Fa-f]{6}");
 
     public record Prepared(RegionList list, Map<EntityType<?>, List<RegionSpawnEntry>> spawns, List<String> warnings) {}
 
@@ -139,12 +138,8 @@ public final class RegionDataLoader extends SinglePreparationResourceReloader<Re
             if (name == null) {
                 name = id;
             }
-            String color = getString(object, "color");
-            if (color == null || !COLOR_PATTERN.matcher(color).matches()) {
-                warn(where + ": '" + id + "' has no colour in #RRGGBB form (only used by the editing tool)");
-                color = "#808080";
-            }
-            out.put(id, new RegionList.Info(id, name, color));
+            // An old "color" field is ignored (the Region Tool picks colours itself)
+            out.put(id, new RegionList.Info(id, name));
         }
     }
     //endregion
