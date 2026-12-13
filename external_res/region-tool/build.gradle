@@ -1,0 +1,60 @@
+// TrikiVals Region Tool (claude/region-tool.md). A separate desktop program: not part of the mod build.
+//   gradlew.bat run                       -> start the tool (reopens the last world)
+//   gradlew.bat run -Pworld="C:\...\saves\MyWorld"
+//   gradlew.bat jar                       -> build/libs/region-tool.jar (double-click or run-region-tool.bat)
+//   gradlew.bat checkFormats              -> reading/writing checks against test-world/ (see README)
+plugins {
+	id 'java'
+}
+
+group = 'com.jordi.trikivalscreatures'
+version = '0.1.0'
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 21
+	options.encoding = 'UTF-8'
+}
+
+// No outside libraries: Swing + the JDK only.
+
+jar {
+	archiveFileName = 'region-tool.jar'
+	manifest {
+		attributes(
+			'Main-Class': 'com.jordi.trikivalscreatures.regiontool.Main',
+			'Implementation-Title': 'TrikiVals Region Tool',
+			'Implementation-Version': project.version
+		)
+	}
+}
+
+tasks.register('run', JavaExec) {
+	group = 'application'
+	description = 'Starts the Region Tool. -Pworld=<save folder> opens that world.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'com.jordi.trikivalscreatures.regiontool.Main'
+	if (project.hasProperty('world')) {
+		args project.property('world')
+	}
+}
+
+tasks.register('checkFormats', JavaExec) {
+	group = 'verification'
+	description = 'Reads test-world/ and checks the region data, LZ4 and NBT round trips.'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.jordi.trikivalscreatures.regiontool.FormatChecks'
+	args file('test-world').absolutePath
+}
+
+tasks.register('uiCheck', JavaExec) {
+	group = 'verification'
+	description = 'Opens test-world/ in the tool, clicks around and saves screenshots to build/ui-check.'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.jordi.trikivalscreatures.regiontool.UiCheck'
+	args file('test-world').absolutePath, layout.buildDirectory.dir('ui-check').get().asFile.absolutePath
+}

@@ -89,6 +89,44 @@ tasks.register('testsJar', net.fabricmc.loom.task.RemapJarTask) {
 	destinationDirectory = layout.buildDirectory.dir('libs')
 }
 
+// Release-jar guard: fails the build if anything from the automated tests (src/gametest, tvc-tests.jar)
+// ever ends up in the release jar or its sources jar. Runs as part of `gradlew build`.
+def releaseJarFile = tasks.named('remapJar').flatMap { it.archiveFile }
+def releaseSourcesFile = tasks.named('remapSourcesJar').flatMap { it.archiveFile }
+def checkReleaseJar = tasks.register('checkReleaseJar') {
+	group = 'verification'
+	description = 'Fails if test classes or test data are inside the release jar or sources jar.'
+	dependsOn 'remapJar', 'remapSourcesJar'
+	inputs.files(releaseJarFile, releaseSourcesFile)
+	doLast {
+		// Entry names that belong only to the test mod.
+		def badNames = ['com/jordi/trikivalscreatures/test/', 'trikivals-creatures-test', 'tvctest', 'tvc-tests', 'gametest']
+		// Text that only test files contain (test region ids, test mod id, test package).
+		def badText = ['tvctest', 'trikivals-creatures-test', 'trikivalscreatures.test.']
+		def problems = []
+		[releaseJarFile.get().asFile, releaseSourcesFile.get().asFile].each { jarFile ->
+			if (!jarFile.exists()) return
+			new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+				zip.entries().each { entry ->
+					def name = entry.name
+					if (badNames.any { name.toLowerCase().contains(it) }) {
+						problems << "${jarFile.name}: ${name}"
+					} else if (!entry.directory && (name.endsWith('.json') || name.endsWith('.mcmeta'))) {
+						def text = zip.getInputStream(entry).getText('UTF-8')
+						def hit = badText.find { text.contains(it) }
+						if (hit != null) problems << "${jarFile.name}: ${name} contains '${hit}'"
+					}
+				}
+			}
+		}
+		if (!problems.isEmpty()) {
+			throw new GradleException("Release-jar guard: test files found in the release jar:\n  " + problems.join('\n  '))
+		}
+		logger.lifecycle("Release-jar guard: OK (no test files in ${releaseJarFile.get().asFile.name})")
+	}
+}
+tasks.named('build') { dependsOn checkReleaseJar }
+
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"

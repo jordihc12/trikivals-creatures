@@ -1,0 +1,8 @@
+# Region tool ignore rules (external_res/region-tool/)
+build/
+.gradle/
+.idea/
+*.iml
+out/
+# Test world for the checks: big binary files, made again from test-world-commands.txt (see README)
+test-world/
