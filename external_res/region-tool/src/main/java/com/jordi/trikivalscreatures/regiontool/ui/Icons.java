@@ -68,6 +68,11 @@ public final class Icons {
      * dashed edge, so the two never look alike in the lists.
      */
     public static void swatch(Graphics2D g, int x, int y, int size, int rgb, boolean subregion, boolean dim) {
+        swatch(g, x, y, size, rgb, subregion, 0, dim);
+    }
+
+    /** Same, with the sub-region's pattern (0 diagonal, 1 cross, 2 dots, 3 vertical). */
+    public static void swatch(Graphics2D g, int x, int y, int size, int rgb, boolean subregion, int pattern, boolean dim) {
         Graphics2D g2 = (Graphics2D) g.create();
         Color c = dim ? Theme.withAlpha(rgb, 80) : Theme.rgb(rgb);
         if (!subregion) {
@@ -81,7 +86,24 @@ public final class Icons {
             g2.clipRect(x, y, size, size);
             g2.setColor(c);
             g2.setStroke(new BasicStroke(1.5f));
-            for (int d = -size; d < size; d += 4) g2.drawLine(x + d, y + size, x + d + size, y);
+            switch (pattern) {
+                case 1 -> {
+                    g2.setStroke(new BasicStroke(1.2f));
+                    for (int d = -size; d < size; d += 5) {
+                        g2.drawLine(x + d, y + size, x + d + size, y);
+                        g2.drawLine(x + d, y, x + d + size, y + size);
+                    }
+                }
+                case 2 -> {
+                    for (int yy = 1; yy < size; yy += 4) for (int xx = 1 + (yy / 4 % 2) * 2; xx < size; xx += 4) g2.fillOval(x + xx, y + yy, 2, 2);
+                }
+                case 3 -> {
+                    for (int d = 2; d < size; d += 3) g2.drawLine(x + d, y, x + d, y + size);
+                }
+                default -> {
+                    for (int d = -size; d < size; d += 4) g2.drawLine(x + d, y + size, x + d + size, y);
+                }
+            }
             g2.setClip(null);
             g2.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1f, new float[]{2f, 2f}, 0f));
             g2.drawRect(x, y, size - 1, size - 1);
@@ -91,11 +113,16 @@ public final class Icons {
 
     /** {@link #swatch} as an Icon (12 x 12 sample, for labels). */
     public static Icon swatchIcon(int rgb, boolean subregion) {
+        return swatchIcon(rgb, subregion, 0);
+    }
+
+    /** {@link #swatch} with a pattern as an Icon. */
+    public static Icon swatchIcon(int rgb, boolean subregion, int pattern) {
         return new Icon() {
             @Override
             public void paintIcon(Component comp, Graphics g, int x, int y) {
                 Graphics2D g2 = smooth(g);
-                swatch(g2, x, y + 1, 12, rgb, subregion, false);
+                swatch(g2, x, y + 1, 12, rgb, subregion, pattern, false);
                 g2.dispose();
             }
 
@@ -266,6 +293,52 @@ public final class Icons {
                     g2.drawPolyline(new int[]{x + 2, x + 5, x + 11}, new int[]{y + 7, y + 10, y + 3}, 3);
                 } else {
                     g2.fillOval(x + 4, y + 4, 6, 6);
+                }
+                g2.dispose();
+            }
+
+            @Override
+            public int getIconWidth() {
+                return 14;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return 14;
+            }
+        };
+    }
+    /** A small funnel (the filter), about 12 x 12 at (x, y). */
+    public static void funnel(Graphics2D g, int x, int y, Color c) {
+        java.awt.geom.Path2D p = new java.awt.geom.Path2D.Double();
+        p.moveTo(x + 0.5, y + 1.5);
+        p.lineTo(x + 11.5, y + 1.5);
+        p.lineTo(x + 7.2, y + 6.8);
+        p.lineTo(x + 7.2, y + 11);
+        p.lineTo(x + 4.8, y + 9.6);
+        p.lineTo(x + 4.8, y + 6.8);
+        p.closePath();
+        g.setColor(c);
+        g.setStroke(new java.awt.BasicStroke(1.3f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+        g.draw(p);
+    }
+
+    /** The funnel as a 14 x 14 icon (top-bar filter button, menu). {@code active}: filled with the accent colour. */
+    public static Icon funnel(boolean active) {
+        return new Icon() {
+            @Override
+            public void paintIcon(java.awt.Component comp, Graphics g, int x, int y) {
+                Graphics2D g2 = smooth(g);
+                Color c = active ? Theme.ACCENT : comp != null && !comp.isEnabled() ? Theme.TEXT_FAINT : Theme.TEXT;
+                funnel(g2, x + 1, y + 1, c);
+                if (active) {
+                    java.awt.geom.Path2D p = new java.awt.geom.Path2D.Double();
+                    p.moveTo(x + 2.5, y + 3);
+                    p.lineTo(x + 11.5, y + 3);
+                    p.lineTo(x + 7.6, y + 7.6);
+                    p.lineTo(x + 6.4, y + 7.6);
+                    p.closePath();
+                    g2.fill(p);
                 }
                 g2.dispose();
             }

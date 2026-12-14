@@ -95,6 +95,10 @@ public final class FormatChecks {
         // Step 2: editing model
         EditChecks.run(world, (name, ok) -> check(name, ok, "see EditChecks"));
         SaveChecks.run(world, (name, ok) -> check(name, ok, "see SaveChecks"));
+        // Step 4: spawns here (same rule as the mod)
+        SpawnChecks.run(world, (name, ok) -> check(name, ok, "see SpawnChecks"));
+        // Step 4 part 2: automatic colours and patterns
+        ColourChecks.run(world, (name, ok) -> check(name, ok, "see ColourChecks"));
 
         System.out.println(failures == 0 ? "ALL CHECKS PASSED" : failures + " CHECK(S) FAILED");
         System.exit(failures == 0 ? 0 : 1);

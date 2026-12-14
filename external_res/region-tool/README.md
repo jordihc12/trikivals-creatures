@@ -4,10 +4,12 @@ Desktop tool (MCA Selector style) for the TrikiVals Creatures mod: open a world 
 (from step 2 on) paint regions and subregions on chunks and set which creatures spawn in each one.
 Design and decisions: project doc `claude/region-tool.md`.
 
-**Status: step 3 of 6, saving.** It opens a world, renders the map of every dimension, shows the region
+**Status: step 4 of 6 (filter with region and creature modes, map tooltip, "Aparece aqui", region names, automatic colours and patterns).** It opens a world, renders the map of every dimension, shows the region
 data already in the chunks (written in game with `/tvcregion` or painted here), lets you create regions
 and subregions (with their creatures), paint them, and save everything into the world (chunks + the
 `tvc-regions` datapack), with backups. Regions, groups and creature rows are also kept in the tool's library.
+Step 4 adds the filter (regions, sub-regions, groups, or one creature), the map tooltip, "Aparece aqui" in the
+right bar, region names on the map, automatic colours and sub-region patterns.
 
 ## Run it
 Needs Java 21 (the one used for modding is fine). The first build downloads JavaFX for Windows from Maven
@@ -36,7 +38,19 @@ the world open.
   automatically any more; `run -Pworld=...` (or the jar with a folder argument) still opens one directly.
 - **Dimension**: every dimension in the save (Overworld, Nether, End, custom ones), with its chunk count.
 - **Map**: the wheel zooms around the cursor; **middle drag** moves the map (in every tool); `+` / `-` zoom too.
-  - Regions are a coloured fill, subregions a coloured hatching (another angle for a second subregion).
+  - Regions are a coloured fill, sub-regions a coloured hatching with their own pattern (diagonal, cross, dots or
+    vertical lines; the same pattern in the lists' samples).
+  - **Automatic colours**: regions that touch never share a colour; sub-regions that touch or share a chunk never
+    share a colour, sub-regions in the same chunk never share a pattern, and a sub-region's colour stands out from the
+    regions it sits on. When a stroke causes a clash, the entry just painted gets a new colour (everywhere it
+    appears; Ctrl+Z puts the old one back). The new colour prefers contrast with the terrain under it. No greys,
+    white or black (those are the filter's colours); old ones are replaced. Clashes already in a world are fixed when
+    it opens.
+  - **Region names** (View > Region Names, `L`): one label per separate patch of a region, at its deepest chunk,
+    white with a dark halo. **Every name shows from the same zoom up** (Settings > General, "Nombres de regiones
+    desde el zoom", 100 % by default), whatever its length; a small patch gets its name once it's at least half as
+    wide as the name on screen; bigger patches go first and a name that would land on another is skipped. Hidden
+    with the eye closed; grey while filtering for regions that aren't filtered.
   - Partly generated chunks are greyed out: they can't be painted. Ungenerated chunks are empty background.
 - **Tools** (icon buttons in the top bar; the active one is highlighted): arrow = Select, brush = Brush,
   dashed rectangle = Area; curved arrows = Undo / Redo. The top bar only shows what the tool uses (the current
@@ -74,11 +88,13 @@ the world open.
   (`F1`) lists them all:
   - **File**: Open World (`Ctrl+O`), Open Recent (last 5 worlds, Clear List), Dimension (`Ctrl+1/2/3`),
     Settings (`Ctrl+,`), Quit (`Ctrl+Q`).
-  - **Edit**: Undo, Redo, Select / Brush / Area Paint, Brush Size (`[` / `]`), Filter Regions (coming later).
+  - **Edit**: Undo, Redo, Select / Brush / Area Paint, Brush Size (`[` / `]`), Filter > Choose Filter (`F`) /
+    Clear Filter (`Shift+F`).
   - **View**: Reload World (`F5`, reads the world again keeping the dimension and the view; with unsaved
     changes it asks first, and the undo history is emptied), Chunk Grid (`G`) and Region File Grid (`Shift+G`)
     on/off (on = drawn when zoomed in enough; remembered), Go To (`Ctrl+G`, block position "X, Z" or the F3
-    "X Y Z"; the map centres there and marks the spot), Reset Zoom (`Ctrl+0`, 100%).
+    "X Y Z"; the map centres there and marks the spot), Reset Zoom (`Ctrl+0`, 100%), Map Tooltip (`T`, on/off,
+    remembered).
   - **Selection**: Select All (`Ctrl+A`), Clear Selection (`Esc`), Invert Selection (`Ctrl+I`); only fully
     generated chunks; each one is an undo step. The right bar lists the first 200 chunks of a big selection.
   - **Help**: Keyboard Shortcuts (`F1`), About (version, the mod version in the world, GitHub link).
@@ -104,10 +120,47 @@ the world open.
   - **Eliminar** (Edit only) asks first and also removes it from every chunk (undoable).
   - Red messages for an empty or repeated name or id and for bad weights or group sizes.
 - **Left bar**: regions and subregions in groups ("Sin Grupo" when none). The arrow folds a group in the list;
-  the eye shows or hides a region on the map (the group's eye hides/shows all of them). A small hollow dot
-  after a name = not painted anywhere yet.
+  the eye shows or hides a region on the map (the group's eye hides/shows all of them). Usage tags before
+  Editar: **"sin usar"** (painted on no chunk in any dimension; the name is in italics; it isn't saved to the world
+  until painted) and, in a quieter grey, **"otra dim."** (painted in another dimension but not in the one shown; the
+  tooltip says where, e.g. "Nether (12 chunks)"). They follow painting and the dimension.
+- **Filter** (top bar, after the tool options; `F` opens it, `Shift+F` clears it). Two tabs at the top of its list:
+  **Regiones** (region mode, below) and **Criaturas** (creature mode): pick one creature (Tierra / Agua, with how many
+  regions have a row for it); the map shows where it spawns with one heat colour ramp for every creature (pale lilac
+  = its lowest weight in the world, deep violet = its highest), "0" on blocked (weight 0) chunks, everything else in
+  greys; a legend (bottom left) shows the weights and "Aparece en N chunks aqui"; the tooltip adds its weight, group,
+  variants and the entry that counts. Clicking the creature again, or any region row, goes back to region mode (the
+  region choices are kept). Region mode is a multi-filter. The list has a
+  search field (name or id, accents ignored; a group's name shows its entries), "Sin filtro", then Regiones and
+  Sub-Regiones with their groups ("Sin Grupo", "Islas (3)") and entries, each with a check mark. **Clicking a row (or
+  Enter) adds it or takes it out, and the list stays open**; a group row adds the whole group (live: entries added to
+  the group later join the filter) or, when all of it is in, takes it out. "Sin filtro" clears; Esc or a click
+  elsewhere closes. Right click in the left lists: Anadir al Filtro / Quitar del Filtro, Filtrar Este Grupo / Quitar
+  Grupo del Filtro on group headers, Quitar Filtro.
+  - A chunk shows when it has **any** filtered entry. Filtered entries keep their colour, **even with the eye
+    closed**; the rest of the map is dimmed and every other region / sub-region is drawn in greys (eyes ignored):
+    regions as a grey fill (mid grey on dark themes, darker on light ones), sub-regions as hatching with their usual
+    pattern, near-white on a region and in the region grey without one. The terrain is drawn bright again only under
+    a filtered **region**: a chunk that's in the filter because of a sub-region keeps the dimmed terrain and its
+    region's grey, with the sub-region's coloured hatching on top.
+  - The filter text (button, and the status bar's "Filtro: ... - N chunks aqui"): one entry = its name; one group =
+    its name ("Islas (Region)" when both lists have an "Islas" group); only groups = "X grupos"; anything else = the
+    entries counted ("2 regiones, 1 sub-region"). The status bar's tooltip lists the filtered entries.
+  - Filtered entries (and filtered groups) have a funnel in the lists. Painting still works everywhere; if the brush
+    isn't in the filter, the status bar warns that what you paint won't show. Deleted entries drop out of the filter;
+    Reload keeps it; another world starts without one.
+- **Map tooltip**: rest the cursor on a chunk for 0.4 s: its position, region and sub-regions (with their samples),
+  and "generado a medias" for partly generated chunks. Moving to another chunk hides it; never while dragging or
+  painting. View > Map Tooltip (`T`) turns it off.
 - **Right bar**: the selected chunk's data (one chunk: position, dimension, status, times, surface block and
   biome, region and subregions; several chunks: position + region + subregions each).
+  - **Aparece Aqui** (one chunk): every creature with a matching entry, Land then Water: weight (or "no aparece
+    (peso 0)"), group (the creature's default marked "por defecto"), variants (or "regla del bioma"), the entry
+    that counts ("por sub-region Nido de Pejelagartos") and the ones that lose, greyed. Same rule as the mod and
+    `/tvcregion get`: the highest sub-region entry wins (a tie goes to the smallest id, the spawn files' order),
+    else the region's. Uses the lists as they are now (unsaved rows and painting included). Only the region data:
+    the biome and the game's block rules (sand, water, light) aren't checked. Several chunks: a short "Aparece"
+    line each ("Pejelagarto 50 - DracoPez 6").
 - The two side-bar buttons at the ends of the top bar hide or show the bars. **Language**: Spanish / English.
 
 The tool keeps its own files in `%APPDATA%\TrikiVals Region Tool\` (never in the world or Minecraft):
@@ -120,11 +173,13 @@ rows win.
 - `.\gradlew.bat checkFormats`: reads `test-world\` and checks the region data, NBT read/write, LZ4,
   rendering, JSON, and the editing model (ids from names, brush rules, undo/redo, create/edit/delete,
   library, creature file and datapack spawn files), and saving on a temporary copy of the world (lock, backup,
-  untouched chunks byte-identical, datapack, moving other packs' data, rollback, 5 backups, restore). Prints
+  untouched chunks byte-identical, datapack, moving other packs' data, rollback, 5 backups, restore), and
+  "Aparece aqui" (`SpawnChecks`: the mod's example data, the testing guide's G10-7/8/9 cases, ties). Prints
   PASS/FAIL. `test-world\` itself is never written.
 - `.\gradlew.bat uiCheck`: opens a copy of `test-world\` (in `build\ui-check\world\`) in the tool and clicks
   through it (paint, erase, undo, the Create pop-up with a creature, Edit, menus, Save, Backups and Restore,
-  Settings, Close World, the start pop-up with its language list and drop zone) printing CHECK lines and saving screenshots to `build\ui-check\`
+  Settings, Close World, the start pop-up with its language list and drop zone, the filter, the map tooltip and
+  "Aparece aqui") printing CHECK lines and saving screenshots to `build\ui-check\`
   (don't touch the mouse or keyboard while it runs; it uses its own settings folder).
 
 ### The test world
@@ -142,9 +197,9 @@ with the mod, after `/forceload add` of the same area.
   (the mod's attachment format), extra details for one chunk.
 - `render/`: block colours, biome tints, the terrain renderer (one 512 x 512 image per region file), tile cache.
 - `data/`: JSON, settings, the creature file, the world's datapack (names, spawn files), the region catalog +
-  library, creature rows.
+  library, creature rows, `SpawnResolver` (which creatures spawn in a chunk, the mod's rule).
 - `save/`: world lock, backups, region file writer, datapack writer, the save/restore steps (`WorldSaver`).
 - `edit/`: the world model (changes in memory on top of the scan, counts), undo history, ids from names.
 - `ui/`: theme, texts (`resources/lang/es.properties`, `en.properties`), main window, menu bar (`Menus`) and
-  shortcuts (`Shortcuts`), start pop-up (`StartDialog`), folder picker (`FolderPicker`, JavaFX), Backups window (`BackupsDialog`), Settings pop-up (`SettingsDialog`), live theme colours (`Theme`), map (tools, brush), lists, chunk bar, the Create/Edit pop-up, Go To / Shortcuts / About
+  shortcuts (`Shortcuts`), start pop-up (`StartDialog`), folder picker (`FolderPicker`, JavaFX), Backups window (`BackupsDialog`), Settings pop-up (`SettingsDialog`), the filter control (`FilterPicker`), live theme colours (`Theme`), map (tools, brush), lists, chunk bar, the Create/Edit pop-up, Go To / Shortcuts / About
   (`Dialogs`), small themed controls.

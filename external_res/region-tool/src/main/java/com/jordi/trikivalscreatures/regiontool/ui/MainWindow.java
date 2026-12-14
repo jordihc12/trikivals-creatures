@@ -101,7 +101,12 @@ public final class MainWindow extends JFrame {
             selectionMenu = Menus.menu(), helpMenu = Menus.menu();
     private final JMenu recentMenu = Menus.submenu(), dimensionMenu = Menus.submenu(), sizeMenu = Menus.submenu();
     private final Map<Shortcuts.Action, JMenuItem> items = new EnumMap<>(Shortcuts.Action.class);
-    private final JMenuItem filterItem = Menus.item();
+    private final JMenu filterMenu = Menus.submenu();
+    /** Step 4: the top bar's filter (decision 7) and what it filters by (kind + id, so undo/redo can't leave it stale). */
+    private final MapFilter mapFilter = new MapFilter();
+    private final FilterPicker filterPicker = new FilterPicker(() -> model == null ? null : model.catalog, mapFilter, this::filterChanged);
+    /** Status bar, right: "Filtro: Mallorca \u00b7 312 chunks" (and the brush warning). */
+    private final JLabel filterStatus = new JLabel();
     private final JRadioButtonMenuItem[] sizeItems = new JRadioButtonMenuItem[8];
     private String lastGoTo;
 
@@ -149,7 +154,13 @@ public final class MainWindow extends JFrame {
         zoomLabel.setForeground(Theme.TEXT_DIM);
         zoomLabel.setFont(Theme.fontSmall);
         statusBar.add(status, BorderLayout.CENTER);
-        statusBar.add(zoomLabel, BorderLayout.EAST);
+        filterStatus.setFont(Theme.fontSmall);
+        filterStatus.setName("filter-status");
+        JPanel east = new JPanel(new BorderLayout(14, 0));
+        east.setOpaque(false);
+        east.add(filterStatus, BorderLayout.CENTER);
+        east.add(zoomLabel, BorderLayout.EAST);
+        statusBar.add(east, BorderLayout.EAST);
         add(statusBar, BorderLayout.SOUTH);
 
         map.setOnSelection(chunkPanel::show);
@@ -160,7 +171,31 @@ public final class MainWindow extends JFrame {
             l.setOnVisibility(map::refreshOverlay);
             l.setOnBrush(this::pickBrush);
             l.setOnEdit(this::editEntry);
+            l.setFilter(mapFilter);
+            l.setOnFilterToggle(e -> {
+                mapFilter.toggle(model.catalog, e);
+                filterChanged();
+            });
+            l.setOnFilterClear(() -> {
+                mapFilter.clear();
+                filterChanged();
+            });
         }
+        regionList.setOnFilterGroup(g -> {
+            mapFilter.toggleGroup(model.catalog, RegionCatalog.Kind.REGION, g);
+            filterChanged();
+        });
+        subregionList.setOnFilterGroup(g -> {
+            mapFilter.toggleGroup(model.catalog, RegionCatalog.Kind.SUBREGION, g);
+            filterChanged();
+        });
+        filterPicker.setOnClosed(this::takeFocusBack);
+        filterPicker.setCreatures(() -> model == null ? com.jordi.trikivalscreatures.regiontool.data.CreatureCatalog.empty() : model.creatures);
+        for (RegionListPanel l : new RegionListPanel[]{regionList, subregionList}) l.setUsageText(this::usageText);
+        map.setTooltipOn(settings.mapTooltip);
+        map.setLabelsOn(settings.mapLabels);
+        map.setLabelsFromZoom(settings.labelsFromZoom);
+        map.setTooltipSource(this::tooltip);
         regionList.setOnCreate(() -> createEntry(RegionCatalog.Kind.REGION));
         subregionList.setOnCreate(() -> createEntry(RegionCatalog.Kind.SUBREGION));
 
@@ -289,6 +324,10 @@ public final class MainWindow extends JFrame {
         bar.add(Box.createHorizontalStrut(6));
         bar.add(sizeBox);
         bar.add(Box.createHorizontalStrut(18));
+        filterPicker.setName("filter-picker");
+        fixed(filterPicker, 168);
+        bar.add(filterPicker);
+        bar.add(Box.createHorizontalStrut(18));
         bar.add(undoButton);
         bar.add(Box.createHorizontalStrut(4));
         bar.add(redoButton);
@@ -296,7 +335,10 @@ public final class MainWindow extends JFrame {
         bar.add(saveButton);
         bar.add(Box.createHorizontalStrut(10));
         bar.add(pendingLabel);
+        // the unsaved text gives way (ends in "...") when the bar is full, and never touches the language
+        pendingLabel.setMinimumSize(new java.awt.Dimension(30, 16));
         bar.add(Box.createHorizontalGlue());
+        bar.add(Box.createHorizontalStrut(12));
         bar.add(languageLabel);
         bar.add(Box.createHorizontalStrut(6));
         bar.add(languageBox);
@@ -406,14 +448,17 @@ public final class MainWindow extends JFrame {
         sizeItems[sizeBox.getSelectedIndex()].setSelected(true);
         editMenu.add(sizeMenu);
         editMenu.addSeparator();
-        filterItem.setEnabled(false);
-        editMenu.add(filterItem);
+        filterMenu.add(item(Shortcuts.Action.FILTER_PICK));
+        filterMenu.add(item(Shortcuts.Action.FILTER_CLEAR));
+        editMenu.add(filterMenu);
 
         // View
         viewMenu.add(item(Shortcuts.Action.RELOAD));
         viewMenu.addSeparator();
         viewMenu.add(item(Shortcuts.Action.CHUNK_GRID, Menus.check()));
         viewMenu.add(item(Shortcuts.Action.REGION_GRID, Menus.check()));
+        viewMenu.add(item(Shortcuts.Action.TOOLTIP, Menus.check()));
+        viewMenu.add(item(Shortcuts.Action.LABELS, Menus.check()));
         viewMenu.addSeparator();
         viewMenu.add(item(Shortcuts.Action.GO_TO));
         viewMenu.add(item(Shortcuts.Action.RESET_ZOOM));
@@ -457,7 +502,7 @@ public final class MainWindow extends JFrame {
         recentMenu.setText(Texts.t("menu.file.recent"));
         dimensionMenu.setText(Texts.t("menu.file.dimension"));
         sizeMenu.setText(Texts.t("menu.edit.size"));
-        filterItem.setText(Texts.t("menu.edit.filter"));
+        filterMenu.setText(Texts.t("menu.edit.filter"));
         for (Map.Entry<Shortcuts.Action, JMenuItem> e : items.entrySet()) {
             if (e.getKey().name().startsWith("DIMENSION_")) continue;
             e.getValue().setText(Texts.t(e.getKey().textKey));
@@ -533,7 +578,8 @@ public final class MainWindow extends JFrame {
             case REDO -> open && model.history.canRedo();
             case SIZE_DOWN -> open && map.tool() == MapPanel.Tool.BRUSH && sizeBox.getSelectedIndex() > 0;
             case SIZE_UP -> open && map.tool() == MapPanel.Tool.BRUSH && sizeBox.getSelectedIndex() < 7;
-            case CHUNK_GRID, REGION_GRID -> true;
+            case CHUNK_GRID, REGION_GRID, TOOLTIP, LABELS -> true;
+            case FILTER_CLEAR -> open && !mapFilter.isEmpty();
             default -> open;
         };
     }
@@ -545,7 +591,10 @@ public final class MainWindow extends JFrame {
         items.get(Shortcuts.Action.TOOL_AREA).setSelected(map.tool() == MapPanel.Tool.AREA);
         items.get(Shortcuts.Action.CHUNK_GRID).setSelected(settings.chunkGrid);
         items.get(Shortcuts.Action.REGION_GRID).setSelected(settings.regionGrid);
+        items.get(Shortcuts.Action.TOOLTIP).setSelected(settings.mapTooltip);
+        items.get(Shortcuts.Action.LABELS).setSelected(settings.mapLabels);
         sizeMenu.setEnabled(model != null);
+        filterMenu.setEnabled(model != null);
         for (int i = 0; i < dimensionMenu.getItemCount(); i++) {
             JMenuItem it = dimensionMenu.getItem(i);
             if (it != null) it.setSelected(i == dimensionBox.getSelectedIndex());
@@ -584,6 +633,24 @@ public final class MainWindow extends JFrame {
                 settings.save();
                 setStatus(settings.regionGrid ? "status.regionGridOn" : "status.regionGridOff");
             }
+            case FILTER_PICK -> filterPicker.toggle();
+            case FILTER_CLEAR -> {
+                mapFilter.clear();
+                filterChanged();
+                takeFocusBack();
+            }
+            case TOOLTIP -> {
+                settings.mapTooltip = !settings.mapTooltip;
+                settings.save();
+                map.setTooltipOn(settings.mapTooltip);
+                setStatus(settings.mapTooltip ? "status.tooltipOn" : "status.tooltipOff");
+            }
+            case LABELS -> {
+                settings.mapLabels = !settings.mapLabels;
+                settings.save();
+                map.setLabelsOn(settings.mapLabels);
+                setStatus(settings.mapLabels ? "status.labelsOn" : "status.labelsOff");
+            }
             case GO_TO -> goTo();
             case RESET_ZOOM -> map.resetZoom();
             case SELECT_ALL -> map.selectAll();
@@ -611,6 +678,7 @@ public final class MainWindow extends JFrame {
     private void settingsApplied() {
         if (!Texts.language().equals(languageBox.getSelectedItem())) languageBox.setSelectedItem(Texts.language());
         map.setGrids(settings.chunkGrid, settings.regionGrid);
+        map.setLabelsFromZoom(settings.labelsFromZoom);
         applyTexts();
         refreshMenus();
         setStatus("status.settingsSaved");
@@ -672,6 +740,8 @@ public final class MainWindow extends JFrame {
         regionList.applyTexts();
         subregionList.applyTexts();
         chunkPanel.applyTexts();
+        filterPicker.update();
+        updateFilterStatus();
         dimensionBox.repaint();
         updateBrushLabel();
         updateEditState();
@@ -692,6 +762,7 @@ public final class MainWindow extends JFrame {
         brushTool.setEnabled(open);
         areaTool.setEnabled(open);
         sizeBox.setEnabled(open);
+        filterPicker.setEnabled(open);
         String pending = pendingText();
         pendingLabel.setText(pending != null ? Texts.t("toolbar.pending", pending) : "");
         pendingLabel.setToolTipText(pending != null ? Texts.t("toolbar.pendingHint") : null);
@@ -711,7 +782,7 @@ public final class MainWindow extends JFrame {
             brushLabel.setText(Texts.t("toolbar.noBrush"));
             brushLabel.setForeground(Theme.TEXT_FAINT);
         } else {
-            brushLabel.setIcon(Icons.swatchIcon(brush.colour, brush.kind == RegionCatalog.Kind.SUBREGION));
+            brushLabel.setIcon(Icons.swatchIcon(brush.colour, brush.kind == RegionCatalog.Kind.SUBREGION, Math.max(0, brush.pattern)));
             brushLabel.setText(brush.name);
             brushLabel.setForeground(Theme.TEXT);
         }
@@ -736,6 +807,7 @@ public final class MainWindow extends JFrame {
         (t == MapPanel.Tool.BRUSH ? brushTool : t == MapPanel.Tool.AREA ? areaTool : selectTool).setSelected(true);
         updateToolOptions();
         refreshMenus();
+        updateFilterStatus();
         if (t != MapPanel.Tool.SELECT && brush == null) setStatus("status.noBrush");
         else setStatus(t == MapPanel.Tool.BRUSH ? "status.brushHelp" : t == MapPanel.Tool.AREA ? "status.areaHelp" : "status.selectHelp");
     }
@@ -815,12 +887,167 @@ public final class MainWindow extends JFrame {
 
     /** Called by the model after every change. */
     private void modelChanged() {
+        applyFilter();
+        updateUsageTags();
         regionList.refresh();
         subregionList.refresh();
         map.refreshOverlay();
         chunkPanel.refresh();
         checkBrush();
         updateEditState();
+        updateFilterStatus();
+    }
+
+    // ---- filter and tooltip (step 4) ----
+
+    /**
+     * After any change of the multi-filter (filter list, right click in the lists, Shift+F): the map gets the regions
+     * and sub-regions in it now (groups expanded, live), the lists and the button follow, the status bar updates.
+     */
+    private void filterChanged() {
+        applyFilter();
+        refreshMenus();
+        if (model != null) setStatus(mapFilter.isEmpty() ? "status.filterOff" : "status.filterOn", mapFilter.text(model.catalog));
+    }
+
+    /** Pushes the filter to the map, lists, button and status bar (also after every model change: groups are live). */
+    private void applyFilter() {
+        RegionCatalog cat = model == null ? null : model.catalog;
+        if (cat != null) mapFilter.retain(cat);
+        if (mapFilter.creature() != null && (model == null || model.creatures.byId(mapFilter.creature()) == null)) mapFilter.setCreature(null, null);
+        map.setCreature(mapFilter.creature());
+        map.setFilter(!mapFilter.isEmpty(), mapFilter.ids(cat, RegionCatalog.Kind.REGION), mapFilter.ids(cat, RegionCatalog.Kind.SUBREGION));
+        regionList.setFilter(mapFilter);
+        subregionList.setFilter(mapFilter);
+        filterPicker.update();
+        updateFilterStatus();
+    }
+
+    /** Average terrain colour under an entry's chunks in the dimension shown (for its colour), or null. */
+    private Integer terrainUnder(RegionCatalog.Entry e) {
+        String dim = currentDimension();
+        if (model == null || dim == null) return null;
+        List<Long> keys = new java.util.ArrayList<>();
+        for (long k : model.tagged(dim)) {
+            ChunkTags t = model.tags(dim, k);
+            if (e.kind == RegionCatalog.Kind.REGION ? e.id.equals(t.region()) : t.subregions().contains(e.id)) keys.add(k);
+        }
+        return map.averageTerrain(keys);
+    }
+
+    private static String tipMatch(com.jordi.trikivalscreatures.regiontool.data.SpawnResolver.Match m) {
+        return Texts.t(m.entry().kind == RegionCatalog.Kind.REGION ? "spawns.region" : "spawns.subregion", m.entry().name);
+    }
+
+    /** The lists' "otra dim." tags follow the dimension shown and every change. */
+    private void updateUsageTags() {
+        String dim = currentDimension();
+        regionList.setDimensionCounts(model == null || dim == null ? null : model.countsIn(dim, RegionCatalog.Kind.REGION));
+        subregionList.setDimensionCounts(model == null || dim == null ? null : model.countsIn(dim, RegionCatalog.Kind.SUBREGION));
+    }
+
+    /** "Nether (12 chunks), End (3 chunks)": where an entry is painted (the "otra dim." tooltip). */
+    private String usageText(RegionCatalog.Entry e) {
+        if (model == null) return "";
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<String, Integer> u : model.usage(e.kind, e.id).entrySet()) {
+            if (b.length() > 0) b.append(", ");
+            Dimension d = null;
+            for (Dimension x : model.save.dimensions) if (x.id().equals(u.getKey())) d = x;
+            String name = d != null && d.textKey() != null ? Texts.t(d.textKey()) : u.getKey();
+            b.append(Texts.t("list.usageIn", name, u.getValue()));
+        }
+        return b.toString();
+    }
+
+    /** The map filter (UI checks). */
+    public MapFilter filter() {
+        return mapFilter;
+    }
+
+    /** The filter text shown on the button and in the status bar (UI checks). */
+    public String filterText() {
+        return mapFilter.text(model == null ? null : model.catalog);
+    }
+
+    /** Status bar, right: "Filtro: <text> \u00b7 N chunks aqui"; warns when the brush isn't in the filter. */
+    private void updateFilterStatus() {
+        String dim = currentDimension();
+        if (mapFilter.isEmpty() || dim == null || model == null) {
+            filterStatus.setText("");
+            filterStatus.setToolTipText(null);
+            return;
+        }
+        int n = 0;
+        if (mapFilter.creature() != null) {
+            for (int w : map.creatureWeights(dim).values()) if (w > 0) n++; // chunks where it spawns here
+        } else {
+            for (long k : model.tagged(dim)) if (map.matchesFilter(model.tags(dim, k))) n++;
+        }
+        boolean warn = mapFilter.creature() == null && map.tool() != MapPanel.Tool.SELECT && brush != null && !mapFilter.contains(model.catalog, brush);
+        String hex = String.format(java.util.Locale.ROOT, "#%06X", Theme.ERROR.getRGB() & 0xFFFFFF);
+        String text = mapFilter.text(model.catalog).replace("&", "&amp;").replace("<", "&lt;");
+        filterStatus.setText("<html>" + Texts.t(mapFilter.creature() != null ? "filter.statusCreature" : "filter.status", text, n)
+                + (warn ? " &nbsp;<span style='color:" + hex + "'>" + Texts.t("filter.brushWarning") + "</span>" : "") + "</html>");
+        filterStatus.setForeground(Theme.ACCENT);
+        StringBuilder tip = new StringBuilder("<html>");
+        for (RegionCatalog.Entry e : mapFilter.entries(model.catalog)) {
+            tip.append(e.name.replace("&", "&amp;").replace("<", "&lt;")).append("<br>");
+        }
+        if (warn) tip.append("<br>").append(Texts.t("filter.brushWarningHint"));
+        filterStatus.setToolTipText(tip.append("</html>").toString());
+    }
+
+    /** True when the brush warning is shown (UI checks). */
+    public boolean filterBrushWarning() {
+        return filterStatus.getText().contains(Texts.t("filter.brushWarning"));
+    }
+
+    /** The map tooltip for a chunk: position, region, sub-regions (with their samples), half-generated note. */
+    private List<MapPanel.TipLine> tooltip(long key) {
+        String dim = currentDimension();
+        if (model == null || dim == null) return List.of();
+        DimensionIndex idx = model.indexes.get(dim);
+        DimensionIndex.ChunkInfo info = idx == null ? null : idx.chunks.get(key);
+        if (info == null) return List.of();
+        List<MapPanel.TipLine> out = new java.util.ArrayList<>();
+        out.add(new MapPanel.TipLine(Texts.t("chunk.title", String.valueOf(DimensionIndex.keyX(key)), String.valueOf(DimensionIndex.keyZ(key))), 0, -1, false, 0));
+        if (!WorldModel.FULL.equals(info.status())) out.add(new MapPanel.TipLine(Texts.t("status.partial"), 2, -1, false, 0));
+        ChunkTags t = model.tags(dim, key);
+        if (t.region() == null) {
+            out.add(new MapPanel.TipLine(Texts.t("tooltip.noRegion"), 2, -1, false, 0));
+        } else {
+            RegionCatalog.Entry e = model.catalog.get(RegionCatalog.Kind.REGION, t.region());
+            out.add(new MapPanel.TipLine(e == null ? t.region() : e.name, 1, e == null ? 0x9E9E9E : e.colour, false, 0));
+        }
+        if (t.subregions().isEmpty()) {
+            out.add(new MapPanel.TipLine(Texts.t("tooltip.noSubregions"), 2, -1, false, 0));
+        } else {
+            for (String s : t.subregions()) {
+                RegionCatalog.Entry e = model.catalog.get(RegionCatalog.Kind.SUBREGION, s);
+                out.add(new MapPanel.TipLine(e == null ? s : e.name, 1, e == null ? 0x9E9E9E : e.colour, true, e == null ? 0 : e.pattern));
+            }
+        }
+        if (mapFilter.creature() != null) {
+            // creature mode: what the creature gets here (weight, group, variants, the entry that counts)
+            com.jordi.trikivalscreatures.regiontool.data.SpawnResolver.Result r =
+                    com.jordi.trikivalscreatures.regiontool.data.SpawnResolver.resolve(model.catalog, model.creatures, t, mapFilter.creature());
+            String name = mapFilter.text(model.catalog);
+            if (r == null) {
+                out.add(new MapPanel.TipLine(Texts.t("tooltip.creatureNo", name), 2, -1, false, 0));
+            } else if (!r.spawns()) {
+                out.add(new MapPanel.TipLine(Texts.t("spawns.blocked", name), 1, -1, false, 0));
+                out.add(new MapPanel.TipLine(Texts.t("spawns.by", tipMatch(r.winner())), 2, -1, false, 0));
+            } else {
+                out.add(new MapPanel.TipLine(Texts.t("spawns.weight", name, r.weight()), 1, MapPanel.heat(1), false, 0));
+                String group = r.minGroup() == r.maxGroup() ? String.valueOf(r.minGroup()) : r.minGroup() + "\u2013" + r.maxGroup();
+                String v = r.variants().isEmpty() ? Texts.t("spawns.biomeRule") : String.join(", ", r.variants());
+                out.add(new MapPanel.TipLine(Texts.t(r.defaultGroup() ? "spawns.groupDefault" : "spawns.group", group) + "  \u00b7  "
+                        + Texts.t("spawns.variants", v), 2, -1, false, 0));
+                out.add(new MapPanel.TipLine(Texts.t("spawns.by", tipMatch(r.winner())), 2, -1, false, 0));
+            }
+        }
+        return out;
     }
 
     // ---- world ----
@@ -1093,6 +1320,9 @@ public final class MainWindow extends JFrame {
         if (model == null) return;
         whenSaved(() -> {
             model = null;
+            mapFilter.clear();
+            filterPicker.close();
+            applyFilter();
             brush = null;
             map.setBrush(null);
             map.setTool(MapPanel.Tool.SELECT);
@@ -1162,6 +1392,11 @@ public final class MainWindow extends JFrame {
                 try {
                     model = get();
                     model.datapackBaseline = DatapackWriter.build(model);
+                    model.terrain = MainWindow.this::terrainUnder;
+                    // colours that already clash in this world (neighbours with the same colour) are fixed once
+                    if (!com.jordi.trikivalscreatures.regiontool.edit.Colours.fixAll(model, null).isEmpty()) model.catalog.save();
+                    if (keepDimension == null) mapFilter.clear(); // another world starts without a filter; Reload keeps it
+                    applyFilter();
                     model.addListener(MainWindow.this::modelChanged);
                     brush = null;
                     map.setBrush(null);
@@ -1218,6 +1453,8 @@ public final class MainWindow extends JFrame {
         chunkPanel.setWorld(model, id);
         map.show(model, id, keepView);
         zoomLabel.setText(Texts.t("status.zoom", map.zoomLabel()));
+        updateFilterStatus();
+        updateUsageTags();
     }
 
     // ---- for checks ----
@@ -1237,6 +1474,10 @@ public final class MainWindow extends JFrame {
 
     public WorldModel model() {
         return model;
+    }
+
+    public Settings settingsForChecks() {
+        return settings;
     }
 
     public static void setIcon(JFrame f) {

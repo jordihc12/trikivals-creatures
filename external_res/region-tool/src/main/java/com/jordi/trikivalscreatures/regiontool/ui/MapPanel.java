@@ -39,6 +39,9 @@ import java.util.function.Consumer;
  * Brush tool: left paints the brush, right erases it, on fully generated chunks only (decision 29).
  * Area tool: left drag paints the brush on every chunk of a rectangle when the button is released, right drag erases.
  * Selection changes are undo steps too (each dimension keeps its own selection).
+ * Step 4: a multi-filter of regions, sub-regions and groups (the filtered entries in colour, even with their eye
+ * closed; the other regions and sub-regions in greys, eyes ignored)
+ * and a tooltip with the chunk's data after the cursor rests for a moment.
  */
 public final class MapPanel extends JComponent {
 
@@ -85,13 +88,47 @@ public final class MapPanel extends JComponent {
     /** Zoom level of 100% (one pixel per block), for View > Reset Zoom. */
     private static final int DEFAULT_ZOOM = 4;
 
+    /** The region / sub-region filter (decision 7), or null. The filter wins over the eyes. */
+    private boolean filterOn;
+    private Set<String> filterRegions = Set.of(), filterSubs = Set.of();
+
+    /** One line of the map tooltip: style 0 = title, 1 = normal, 2 = dim; {@code swatch} -1 = no sample. */
+    public record TipLine(String text, int style, int swatch, boolean subregion, int pattern) {
+    }
+
+    /** Region name labels (step 4 part 2, `L`): one per separate patch of a region, cached per model version. */
+    private boolean labelsOn = true;
+    /** {@code bx, bz}: the label's centre in block coordinates (the patch's centre, Jordi 2026-12-14). */
+    private record Label(String region, int cx, int cz, int runW, int runH, int size, double bx, double bz) {
+    }
+    /** Names show from this zoom (%) up, the same for every name (Settings > General, 100 by default). */
+    private int labelsFromZoom = 100;
+    private java.util.List<Label> labels = java.util.List.of();
+    private int labelsVersion = -1;
+    private String labelsDim;
+    /** The model the labels were made for: a reloaded world starts its version at 0 again, so the version alone
+     *  could match the old world's cache (Jordi's bug 2026-12-14: an unsaved region's label after Reload). */
+    private WorldModel labelsModel;
+
+    /** Pause before the tooltip shows (ms). */
+    public static final int TOOLTIP_DELAY = 400;
+    private boolean tooltipOn = true;
+    private java.util.function.LongFunction<java.util.List<TipLine>> tipSource = k -> java.util.List.of();
+    private final javax.swing.Timer tipTimer = new javax.swing.Timer(TOOLTIP_DELAY, e -> showTip());
+    private long tipKey;
+    private boolean tipShown;
+    private int mouseX = -1, mouseY = -1;
+    private boolean mouseInside;
+
     public MapPanel() {
         setFocusable(true);
         setOpaque(true);
+        tipTimer.setRepeats(false);
         MouseAdapter m = new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
                 requestFocusInWindow();
+                hideTip();
                 dragStartX = e.getX();
                 dragStartY = e.getY();
                 if (SwingUtilities.isMiddleMouseButton(e)) {
@@ -124,6 +161,7 @@ public final class MapPanel extends JComponent {
                     }
                     stroke = model.new ChunkCommand(dim);
                     strokeErase = SwingUtilities.isRightMouseButton(e);
+                    if (!strokeErase) stroke.painted = brush;
                     int cx = chunkAt(screenToBlockX(e.getX())), cz = chunkAt(screenToBlockZ(e.getY()));
                     paintAt(cx, cz);
                     lastPaintCx = cx;
@@ -133,6 +171,9 @@ public final class MapPanel extends JComponent {
 
             @Override
             public void mouseDragged(MouseEvent e) {
+                hideTip();
+                mouseX = e.getX();
+                mouseY = e.getY();
                 if (panning) {
                     double s = SCALES[zoom];
                     centerX = dragCenterX - (e.getX() - dragStartX) / s;
@@ -179,6 +220,7 @@ public final class MapPanel extends JComponent {
                 if (areaActive) {
                     areaActive = false;
                     WorldModel.ChunkCommand area = model.new ChunkCommand(dim);
+                    if (!areaErase) area.painted = brush;
                     for (int z = Math.min(areaZ0, areaZ1); z <= Math.max(areaZ0, areaZ1); z++) {
                         for (int x = Math.min(areaX0, areaX1); x <= Math.max(areaX0, areaX1); x++) {
                             long k = DimensionIndex.key(x, z);
@@ -225,11 +267,22 @@ public final class MapPanel extends JComponent {
 
             @Override
             public void mouseMoved(MouseEvent e) {
+                mouseInside = true;
+                mouseX = e.getX();
+                mouseY = e.getY();
                 hover(e.getX(), e.getY());
+                tipMoved();
+            }
+
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                mouseInside = true;
             }
 
             @Override
             public void mouseExited(MouseEvent e) {
+                mouseInside = false;
+                hideTip();
                 hoverCx = Integer.MIN_VALUE;
                 repaint();
                 onHover.accept(null);
@@ -237,6 +290,7 @@ public final class MapPanel extends JComponent {
 
             @Override
             public void mouseWheelMoved(MouseWheelEvent e) {
+                hideTip();
                 zoomAt(e.getWheelRotation() < 0 ? 1 : -1, e.getX(), e.getY());
             }
         };
@@ -265,6 +319,364 @@ public final class MapPanel extends JComponent {
     /** Called when the user paints with the Brush tool but no brush is picked. */
     public void setOnNoBrush(Runnable r) { onNoBrush = r; }
 
+    // ---- filter (step 4) ----
+
+    /**
+     * The multi-filter: the regions and sub-regions in colour (groups already expanded by the window). {@code on}
+     * false = no filter. A filter can be on with nothing in it (an empty group): then everything is grey.
+     */
+    public void setFilter(boolean on, Set<String> regions, Set<String> subregions) {
+        filterOn = on;
+        filterRegions = Set.copyOf(regions);
+        filterSubs = Set.copyOf(subregions);
+        repaint();
+    }
+
+    public boolean filtered() {
+        return filterOn;
+    }
+
+    // ---- creature mode (step 4 part 2, 4b) ----
+
+    /** The creature shown in creature mode, or null. */
+    private String creature;
+    /** Resolved weight per chunk for the creature, every dimension (only chunks with a matching entry). */
+    private Map<String, Map<Long, Integer>> creatureWeights = Map.of();
+    private int creatureVersion = -1;
+    private String creatureCached;
+    private WorldModel creatureModel;
+    private int heatMin, heatMax;
+
+    /**
+     * Creature mode: every chunk where the creature can spawn gets a heat colour by its resolved weight (one ramp for
+     * every creature, from the creature's lowest to highest weight in the world); weight 0 = grey with a "0"; the
+     * rest of the map dimmed, regions in grey. Null = back to the region filter.
+     */
+    public void setCreature(String id) {
+        creature = id;
+        repaint();
+    }
+
+    public String creature() {
+        return creature;
+    }
+
+    /** Resolved weights of the creature in a dimension (cached per model version). */
+    public Map<Long, Integer> creatureWeights(String dimension) {
+        if (creature == null || model == null) return Map.of();
+        if (model != creatureModel || model.version != creatureVersion || !creature.equals(creatureCached)) {
+            Map<String, Map<Long, Integer>> all = new HashMap<>();
+            int min = Integer.MAX_VALUE, max = 0;
+            for (String d : model.indexes.keySet()) {
+                Map<Long, Integer> w = new HashMap<>();
+                for (long k : model.tagged(d)) {
+                    com.jordi.trikivalscreatures.regiontool.data.SpawnResolver.Result r =
+                            com.jordi.trikivalscreatures.regiontool.data.SpawnResolver.resolve(model.catalog, model.creatures, model.tags(d, k), creature);
+                    if (r == null) continue;
+                    w.put(k, r.weight());
+                    if (r.weight() > 0) {
+                        min = Math.min(min, r.weight());
+                        max = Math.max(max, r.weight());
+                    }
+                }
+                all.put(d, w);
+            }
+            creatureWeights = all;
+            heatMin = max == 0 ? 0 : min;
+            heatMax = max;
+            creatureModel = model;
+            creatureVersion = model.version;
+            creatureCached = creature;
+        }
+        return creatureWeights.getOrDefault(dimension, Map.of());
+    }
+
+    /** {lowest, highest} weight above 0 of the creature in the whole world. */
+    public int[] heatRange() {
+        creatureWeights(dim);
+        return new int[]{heatMin, heatMax};
+    }
+
+    /** The heat ramp (same for every creature): pale lilac -> magenta -> deep violet; {@code t} 0..1. */
+    public static int heat(double t) {
+        int[] stops = {0xF3C4FF, 0xD500F9, 0x5E00D6};
+        t = Math.max(0, Math.min(1, t));
+        double p = t * (stops.length - 1);
+        int i = Math.min(stops.length - 2, (int) p);
+        double f = p - i;
+        int a = stops[i], b = stops[i + 1];
+        int r = (int) Math.round(((a >> 16) & 0xFF) * (1 - f) + ((b >> 16) & 0xFF) * f);
+        int g = (int) Math.round(((a >> 8) & 0xFF) * (1 - f) + ((b >> 8) & 0xFF) * f);
+        int bl = (int) Math.round((a & 0xFF) * (1 - f) + (b & 0xFF) * f);
+        return r << 16 | g << 8 | bl;
+    }
+
+    /** Where a weight sits on the ramp (a single weight = full strength). */
+    double heatOf(int w) {
+        return heatMax <= heatMin ? 1 : 0.15 + 0.85 * (w - heatMin) / (double) (heatMax - heatMin);
+    }
+
+    /** Whether a chunk has ANY filtered entry (true when there is no filter). */
+    public boolean matchesFilter(ChunkTags t) {
+        if (!filterOn) return true;
+        if (t.region() != null && filterRegions.contains(t.region())) return true;
+        for (String s : t.subregions()) if (filterSubs.contains(s)) return true;
+        return false;
+    }
+
+    /**
+     * Average terrain colour of some chunks of the dimension shown (0xRRGGBB), from the map tiles already drawn
+     * (at most 200 chunks sampled); null when none is drawn yet. Used to pick region colours that stand out.
+     */
+    public Integer averageTerrain(java.util.Collection<Long> keys) {
+        if (tiles == null) return null;
+        long r = 0, g = 0, b = 0;
+        int n = 0;
+        for (long k : keys) {
+            if (n >= 200) break;
+            int x = DimensionIndex.keyX(k), z = DimensionIndex.keyZ(k);
+            TileCache.Tile t = tiles.get(Math.floorDiv(x, 32), Math.floorDiv(z, 32));
+            if (t == null) continue;
+            BufferedImage img = t.full().image();
+            double per = img.getWidth() / 32.0;
+            int px = (int) ((Math.floorMod(x, 32) + 0.5) * per), pz = (int) ((Math.floorMod(z, 32) + 0.5) * per);
+            int rgb = img.getRGB(Math.min(px, img.getWidth() - 1), Math.min(pz, img.getHeight() - 1));
+            if ((rgb >>> 24) == 0) continue;
+            r += (rgb >> 16) & 0xFF;
+            g += (rgb >> 8) & 0xFF;
+            b += rgb & 0xFF;
+            n++;
+        }
+        return n == 0 ? null : (int) ((r / n) << 16 | (g / n) << 8 | (b / n));
+    }
+
+    // ---- region labels (step 4 part 2) ----
+
+    public void setLabelsFromZoom(int percent) {
+        labelsFromZoom = percent;
+        repaint();
+    }
+
+    /** View > Labels. */
+    public void setLabelsOn(boolean on) {
+        labelsOn = on;
+        repaint();
+    }
+
+    /** The labels that fit and are drawn at the current zoom (UI checks): region ids. */
+    public java.util.List<String> labelsShown() {
+        return java.util.List.copyOf(shownLabels);
+    }
+
+    private final java.util.List<String> shownLabels = new java.util.ArrayList<>();
+    private final Map<String, double[]> shownCentres = new HashMap<>();
+
+    /** Block position {x, z} of the centre of a region's (first) name on the map, or null (UI checks). */
+    public double[] labelCentre(String region) {
+        return shownCentres.get(region);
+    }
+
+    /**
+     * One label per separate patch (chunks touching side by side) of each region: at the chunk deepest inside the
+     * patch (farthest from its edge; ties: nearest the middle), with the patch's run of chunks through it in x and z
+     * (the label is drawn only when the name fits there).
+     */
+    private java.util.List<Label> labels() {
+        if (model == labelsModel && model.version == labelsVersion && dim.equals(labelsDim)) return labels;
+        Map<String, Set<Long>> byRegion = new HashMap<>();
+        for (long k : model.tagged(dim)) {
+            String r = model.tags(dim, k).region();
+            if (r != null) byRegion.computeIfAbsent(r, x -> new java.util.HashSet<>()).add(k);
+        }
+        java.util.List<Label> out = new java.util.ArrayList<>();
+        for (Map.Entry<String, Set<Long>> en : byRegion.entrySet()) {
+            Set<Long> left = new java.util.HashSet<>(en.getValue());
+            while (!left.isEmpty()) {
+                // one patch
+                long start = left.iterator().next();
+                Set<Long> patch = new java.util.HashSet<>();
+                java.util.ArrayDeque<Long> q = new java.util.ArrayDeque<>();
+                q.add(start);
+                left.remove(start);
+                while (!q.isEmpty()) {
+                    long k = q.poll();
+                    patch.add(k);
+                    for (long n : around(k)) if (left.remove(n)) q.add(n);
+                }
+                // distance from the edge
+                Map<Long, Integer> dist = new HashMap<>();
+                java.util.ArrayDeque<Long> bq = new java.util.ArrayDeque<>();
+                for (long k : patch) {
+                    boolean edge = false;
+                    for (long n : around(k)) if (!patch.contains(n)) edge = true;
+                    if (edge) {
+                        dist.put(k, 1);
+                        bq.add(k);
+                    }
+                }
+                while (!bq.isEmpty()) {
+                    long k = bq.poll();
+                    for (long n : around(k)) {
+                        if (patch.contains(n) && !dist.containsKey(n)) {
+                            dist.put(n, dist.get(k) + 1);
+                            bq.add(n);
+                        }
+                    }
+                }
+                double mx = 0, mz = 0;
+                for (long k : patch) {
+                    mx += DimensionIndex.keyX(k);
+                    mz += DimensionIndex.keyZ(k);
+                }
+                mx /= patch.size();
+                mz /= patch.size();
+                long best = start;
+                int bestD = -1;
+                double bestC = Double.MAX_VALUE;
+                for (long k : patch) {
+                    int d = dist.getOrDefault(k, 1);
+                    double c = Math.hypot(DimensionIndex.keyX(k) - mx, DimensionIndex.keyZ(k) - mz);
+                    if (d > bestD || (d == bestD && c < bestC)) {
+                        best = k;
+                        bestD = d;
+                        bestC = c;
+                    }
+                }
+                int bx = DimensionIndex.keyX(best), bz = DimensionIndex.keyZ(best);
+                int w = 1, h = 1;
+                for (int x = bx - 1; patch.contains(DimensionIndex.key(x, bz)); x--) w++;
+                for (int x = bx + 1; patch.contains(DimensionIndex.key(x, bz)); x++) w++;
+                for (int z = bz - 1; patch.contains(DimensionIndex.key(bx, z)); z--) h++;
+                for (int z = bz + 1; patch.contains(DimensionIndex.key(bx, z)); z++) h++;
+                // centred on the patch: the middle of its chunks when that point is inside the patch (most shapes),
+                // else the middle of the deepest chunk (an L or a ring)
+                double cxBlocks = (mx + 0.5) * 16, czBlocks = (mz + 0.5) * 16;
+                boolean inside = patch.contains(DimensionIndex.key((int) Math.floor(cxBlocks / 16), (int) Math.floor(czBlocks / 16)));
+                out.add(new Label(en.getKey(), bx, bz, w, h, patch.size(),
+                        inside ? cxBlocks : bx * 16.0 + 8, inside ? czBlocks : bz * 16.0 + 8));
+            }
+        }
+        labels = out;
+        labelsModel = model;
+        labelsVersion = model.version;
+        labelsDim = dim;
+        return out;
+    }
+
+    private static long[] around(long k) {
+        int x = DimensionIndex.keyX(k), z = DimensionIndex.keyZ(k);
+        return new long[]{DimensionIndex.key(x + 1, z), DimensionIndex.key(x - 1, z), DimensionIndex.key(x, z + 1), DimensionIndex.key(x, z - 1)};
+    }
+
+    /**
+     * The names, centred on their chunk, white with a thin dark halo (readable on any terrain); while filtering, the
+     * regions that aren't in the filter get a grey name. Hidden regions (eye closed, no filter) have no label.
+     */
+    private void paintLabels(Graphics2D g, double chunkPx, int cx0, int cx1, int cz0, int cz1) {
+        shownLabels.clear();
+        shownCentres.clear();
+        if (!labelsOn) return;
+        java.awt.Stroke before = g.getStroke();
+        try {
+            paintLabelsNow(g, chunkPx, cx0, cx1, cz0, cz1);
+        } finally {
+            g.setStroke(before); // the names' halo pen must not reach the grid lines (they came out 3 px wide)
+        }
+    }
+
+    private void paintLabelsNow(Graphics2D g, double chunkPx, int cx0, int cx1, int cz0, int cz1) {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        // one zoom for every name (Jordi 2026-12-14): none below it
+        if (SCALES[zoom] * 100 < labelsFromZoom - 0.01) return;
+        java.awt.Font font = Theme.fontBold;
+        java.awt.FontMetrics fm = g.getFontMetrics(font);
+        // bigger patches first; a name that would land on one already drawn is skipped
+        java.util.List<Label> sorted = new java.util.ArrayList<>(labels());
+        sorted.sort((a, b) -> Integer.compare(b.size(), a.size()));
+        java.util.List<java.awt.geom.Rectangle2D> taken = new java.util.ArrayList<>();
+        for (Label l : sorted) {
+            if (l.cx() < cx0 - l.runW() || l.cx() > cx1 + l.runW() || l.cz() < cz0 - l.runH() || l.cz() > cz1 + l.runH()) continue;
+            RegionCatalog.Entry e = model.catalog.get(RegionCatalog.Kind.REGION, l.region());
+            String name = e == null ? l.region() : e.name;
+            if (!filterOn && e != null && !e.visible) continue;
+            int tw = fm.stringWidth(name);
+            // a small patch gets its name once it's at least half as wide as the name on screen (zoom in for it)
+            if (l.runW() * chunkPx < tw / 2.0) continue;
+            double x = blockToScreenX(l.bx()) - tw / 2.0;
+            double y = blockToScreenZ(l.bz()) + (fm.getAscent() - fm.getDescent()) / 2.0;
+            java.awt.geom.Rectangle2D box = new java.awt.geom.Rectangle2D.Double(x - 3, y - fm.getAscent() - 2, tw + 6, fm.getHeight() + 4);
+            boolean clash = false;
+            for (java.awt.geom.Rectangle2D t : taken) if (t.intersects(box)) clash = true;
+            if (clash) continue;
+            taken.add(box);
+            java.awt.font.TextLayout tl = new java.awt.font.TextLayout(name, font, g.getFontRenderContext());
+            java.awt.Shape outline = tl.getOutline(java.awt.geom.AffineTransform.getTranslateInstance(x, y));
+            g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.setColor(new Color(0, 0, 0, 170));
+            g.draw(outline);
+            boolean dimmed = filterOn && !filterRegions.contains(l.region());
+            g.setColor(dimmed ? new Color(0xC4C8CE) : Color.WHITE);
+            g.fill(outline);
+            shownLabels.add(l.region());
+            shownCentres.putIfAbsent(l.region(), new double[]{l.bx(), l.bz()});
+        }
+    }
+
+    // ---- tooltip (step 4) ----
+
+    /** View > Tooltip. */
+    public void setTooltipOn(boolean on) {
+        tooltipOn = on;
+        if (!on) hideTip();
+    }
+
+    /** The lines for a chunk (key), built by the window (names, spawns). Empty = no tooltip. */
+    public void setTooltipSource(java.util.function.LongFunction<java.util.List<TipLine>> source) {
+        tipSource = source;
+    }
+
+    /** True while the tooltip is on screen (UI checks). */
+    public boolean tooltipShowing() {
+        return tipShown;
+    }
+
+    /** The lines shown now (UI checks). */
+    public java.util.List<TipLine> tooltipLines() {
+        return tipShown ? tipSource.apply(tipKey) : java.util.List.of();
+    }
+
+    private void tipMoved() {
+        if (index == null || !tooltipOn) return;
+        long k = DimensionIndex.key(chunkAt(screenToBlockX(mouseX)), chunkAt(screenToBlockZ(mouseY)));
+        if (tipShown && k == tipKey) {
+            repaint(); // follows the cursor inside the same chunk
+            return;
+        }
+        if (tipShown) {
+            tipShown = false;
+            repaint();
+        }
+        tipKey = k;
+        tipTimer.restart();
+    }
+
+    private void showTip() {
+        if (!tooltipOn || !mouseInside || index == null || panning || stroke != null || areaActive || rectSelecting) return;
+        long k = DimensionIndex.key(chunkAt(screenToBlockX(mouseX)), chunkAt(screenToBlockZ(mouseY)));
+        if (k != tipKey || !index.chunks.containsKey(k) || tipSource.apply(k).isEmpty()) return;
+        tipShown = true;
+        repaint();
+    }
+
+    private void hideTip() {
+        tipTimer.stop();
+        if (tipShown) {
+            tipShown = false;
+            repaint();
+        }
+    }
+
     public void setTool(Tool t) {
         tool = t;
         rectSelecting = false;
@@ -289,6 +701,7 @@ public final class MapPanel extends JComponent {
 
     /** Shows a dimension of the model. Keeps the view position if {@code keepView}, otherwise centres on its chunks. */
     public void show(WorldModel m, String dimension, boolean keepView) {
+        hideTip();
         if (tiles != null) tiles.close();
         if (m != model) selections.clear(); // another world: forget the old selections
         model = m;
@@ -561,7 +974,34 @@ public final class MapPanel extends JComponent {
             g.fill(new Rectangle2D.Double(blockToScreenX(x * 16.0), blockToScreenZ(z * 16.0), chunkPx, chunkPx));
         }
 
+        // filter (decision 7): everything dimmed, then the terrain of the chunks of a filtered REGION drawn again (a
+        // chunk that is only in the filter by a sub-region keeps the dimmed terrain: its hatching sits on the region
+        // grey like its neighbours, Jordi 2026-12-14)
+        if (filterOn) {
+            g.setColor(Theme.withAlpha(Theme.MAP_BG.getRGB(), 190));
+            g.fillRect(0, 0, getWidth(), getHeight());
+            for (long k : model.tagged(dim)) {
+                int x = DimensionIndex.keyX(k), z = DimensionIndex.keyZ(k);
+                String reg = model.tags(dim, k).region();
+                if (x < cx0 || x > cx1 || z < cz0 || z > cz1 || reg == null || !filterRegions.contains(reg)) continue;
+                TileCache.Tile t = tiles.get(Math.floorDiv(x, 32), Math.floorDiv(z, 32));
+                int dx0 = (int) Math.floor(blockToScreenX(x * 16.0)), dz0 = (int) Math.floor(blockToScreenZ(z * 16.0));
+                int dx1 = (int) Math.floor(blockToScreenX(x * 16.0 + 16)), dz1 = (int) Math.floor(blockToScreenZ(z * 16.0 + 16));
+                if (t == null) {
+                    g.setColor(Theme.PANEL);
+                    g.fillRect(dx0, dz0, Math.max(1, dx1 - dx0), Math.max(1, dz1 - dz0));
+                    continue;
+                }
+                BufferedImage img = regionPx <= 96 ? t.small() : t.full().image();
+                double per = img.getWidth() / 32.0; // image pixels per chunk
+                int sx = (int) Math.round(Math.floorMod(x, 32) * per), sz = (int) Math.round(Math.floorMod(z, 32) * per);
+                int sw = Math.max(1, (int) Math.round(per));
+                g.drawImage(img, dx0, dz0, Math.max(dx0 + 1, dx1), Math.max(dz0 + 1, dz1), sx, sz, sx + sw, sz + sw, null);
+            }
+        }
+
         // region overlay: region = coloured fill, subregion = hatching in its colour (no outlines: Jordi, 2026-12-13)
+        // with a filter only the filtered entry is drawn, also when its eye is closed (the filter wins, step 4 answer 1)
         Composite normal = g.getComposite();
         RegionCatalog catalog = model.catalog;
         for (long k : model.tagged(dim)) {
@@ -569,6 +1009,24 @@ public final class MapPanel extends JComponent {
             if (x < cx0 || x > cx1 || z < cz0 || z > cz1) continue;
             Rectangle2D r = new Rectangle2D.Double(blockToScreenX(x * 16.0), blockToScreenZ(z * 16.0), chunkPx, chunkPx);
             ChunkTags t = model.tags(dim, k);
+            if (creature != null) {
+                Integer w = creatureWeights(dim).get(k);
+                if (w != null && w > 0) {
+                    paintFiltered(g, r, ChunkTags.EMPTY, chunkPx);
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.78f));
+                    g.setColor(Theme.rgb(heat(heatOf(w))));
+                    g.fill(r);
+                    g.setComposite(normal);
+                } else {
+                    paintFiltered(g, r, t, chunkPx);
+                    if (w != null) paintBlocked(g, r, chunkPx); // weight 0: blocked here
+                }
+                continue;
+            }
+            if (filterOn) {
+                paintFiltered(g, r, t, chunkPx);
+                continue;
+            }
             if (t.region() != null) {
                 RegionCatalog.Entry e = catalog.get(RegionCatalog.Kind.REGION, t.region());
                 if (e == null || e.visible) {
@@ -581,16 +1039,20 @@ public final class MapPanel extends JComponent {
             int i = 0;
             for (String sub : t.subregions()) {
                 RegionCatalog.Entry e = catalog.get(RegionCatalog.Kind.SUBREGION, sub);
-                int variant = i++ % 4;
+                int variant = patternOf(e, i++);
                 if ((e != null && !e.visible) || chunkPx < 3) continue;
                 g.setPaint(hatch(e == null ? 0x9E9E9E : e.colour, variant));
                 g.fill(r);
             }
         }
 
+        // region names (step 4 part 2)
+        paintLabels(g, chunkPx, cx0, cx1, cz0, cz1);
+
         // grids
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         if (chunkGrid && chunkPx >= 8) {
+            g.setStroke(new BasicStroke(1f));
             g.setColor(Theme.CHUNK_GRID);
             for (int cx = cx0; cx <= cx1; cx++) {
                 int x = (int) Math.round(blockToScreenX(cx * 16.0));
@@ -678,10 +1140,169 @@ public final class MapPanel extends JComponent {
                 g.draw(new java.awt.geom.Line2D.Double(mx, mz + 6, mx, mz + 20));
             }
         }
+        if (creature != null) paintLegend(g);
+        if (tipShown) paintTip(g);
         g.dispose();
     }
 
-    /** Hatching for a subregion: 0 = "/", 1 = "\\", 2 = "|", 3 = "-". Anchored to the world so it doesn't slide when panning. */
+    /**
+     * A tagged chunk while filtering (Jordi, 2026-12-14). Filtered entries in their own colour; everything else in
+     * greys: regions as one grey fill, sub-regions as hatching (same pattern as normal), near-white on a region and in
+     * the region grey without one. Eyes are ignored. Dark themes use a mid grey (the filter's wash is almost black),
+     * light themes a darker one.
+     */
+    private void paintFiltered(Graphics2D g, Rectangle2D r, ChunkTags t, double chunkPx) {
+        boolean dark = brightness(Theme.MAP_BG.getRGB()) < 128;
+        int regionGrey = dark ? GREY_REGION_DARK : GREY_REGION_LIGHT;
+        RegionCatalog catalog = model.catalog;
+        Composite normal = g.getComposite();
+        if (t.region() != null) {
+            boolean in = filterRegions.contains(t.region());
+            RegionCatalog.Entry e = catalog.get(RegionCatalog.Kind.REGION, t.region());
+            float alpha = in ? Theme.regionOpacity : Math.min(1f, Theme.regionOpacity * GREY_STRENGTH);
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+            g.setColor(in ? (e == null ? Color.GRAY : Theme.rgb(e.colour)) : Theme.rgb(regionGrey));
+            g.fill(r);
+            g.setComposite(normal);
+        }
+        if (chunkPx < 3) return;
+        int i = 0;
+        for (String sub : t.subregions()) {
+            RegionCatalog.Entry e = catalog.get(RegionCatalog.Kind.SUBREGION, sub);
+            int variant = patternOf(e, i++);
+            int rgb;
+            if (filterSubs.contains(sub)) {
+                rgb = e == null ? 0x9E9E9E : e.colour;
+            } else {
+                rgb = t.region() != null ? GREY_SUBREGION : regionGrey;
+            }
+            g.setPaint(hatch(rgb, variant));
+            g.fill(r);
+        }
+    }
+
+    /** Filter greys (step 4 tweak): region fill on dark / light themes, sub-region hatching on a region. */
+    static final int GREY_REGION_DARK = 0x9AA0A8, GREY_REGION_LIGHT = 0x5A6068, GREY_SUBREGION = 0xF2F4F6;
+    /** The grey fill is a bit softer than the region opacity, so the filtered entry stays the strongest. */
+    static final float GREY_STRENGTH = 0.85f;
+
+    private static int brightness(int rgb) {
+        return (((rgb >> 16) & 0xFF) * 299 + ((rgb >> 8) & 0xFF) * 587 + (rgb & 0xFF) * 114) / 1000;
+    }
+
+    /** A weight-0 chunk in creature mode: a small "0" (or a dot when zoomed out) in a dark grey. */
+    private void paintBlocked(Graphics2D g, Rectangle2D r, double chunkPx) {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(new Color(30, 30, 34, 200));
+        if (chunkPx >= 12) {
+            java.awt.Font f = Theme.fontSmall.deriveFont(java.awt.Font.BOLD, (float) Math.min(14, chunkPx * 0.6));
+            g.setFont(f);
+            java.awt.FontMetrics fm = g.getFontMetrics();
+            g.drawString("0", (float) (r.getCenterX() - fm.stringWidth("0") / 2.0), (float) (r.getCenterY() + (fm.getAscent() - fm.getDescent()) / 2.0));
+        } else if (chunkPx >= 3) {
+            double d = Math.max(2, chunkPx / 3);
+            g.fill(new java.awt.geom.Ellipse2D.Double(r.getCenterX() - d / 2, r.getCenterY() - d / 2, d, d));
+        }
+    }
+
+    /** Creature mode legend (bottom left): name, the heat ramp with the real weights, chunk count, the "0" sample. */
+    private void paintLegend(Graphics2D g) {
+        Map<Long, Integer> w = creatureWeights(dim);
+        int n = 0;
+        for (int v : w.values()) if (v > 0) n++;
+        com.jordi.trikivalscreatures.regiontool.data.CreatureCatalog.Creature c = model.creatures.byId(creature);
+        String name = c != null ? c.name(Texts.language()) : creature;
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int pad = 10, bw = 180, x = 12;
+        java.awt.FontMetrics fb = g.getFontMetrics(Theme.fontBold), fs = g.getFontMetrics(Theme.fontSmall);
+        int h = pad + fb.getHeight() + 6 + 12 + 4 + (fs.getHeight() + 4) * 3 - 4 + pad;
+        int y = getHeight() - h - 12;
+        g.setColor(Theme.withAlpha(Theme.PANEL.getRGB(), 235));
+        g.fillRoundRect(x, y, bw + pad * 2, h, 10, 10);
+        g.setColor(Theme.BORDER);
+        g.drawRoundRect(x, y, bw + pad * 2, h, 10, 10);
+        int ty = y + pad;
+        g.setFont(Theme.fontBold);
+        g.setColor(Theme.TEXT);
+        g.drawString(name, x + pad, ty + fb.getAscent());
+        ty += fb.getHeight() + 6;
+        for (int i = 0; i < bw; i++) {
+            g.setColor(Theme.rgb(heat(0.15 + 0.85 * i / (double) (bw - 1))));
+            g.fillRect(x + pad + i, ty, 1, 12);
+        }
+        ty += 12 + 4;
+        g.setFont(Theme.fontSmall);
+        g.setColor(Theme.TEXT_DIM);
+        String lo = String.valueOf(heatMin), hi = String.valueOf(heatMax);
+        if (heatMax > 0) {
+            g.drawString(lo, x + pad, ty + fs.getAscent());
+            g.drawString(hi, x + pad + bw - fs.stringWidth(hi), ty + fs.getAscent());
+            String mid = Texts.t("legend.weight");
+            g.drawString(mid, x + pad + (bw - fs.stringWidth(mid)) / 2, ty + fs.getAscent());
+        } else {
+            g.drawString(Texts.t("legend.nowhere"), x + pad, ty + fs.getAscent());
+        }
+        ty += fs.getHeight() + 4;
+        g.setColor(Theme.TEXT);
+        g.drawString(Texts.t("legend.count", n), x + pad, ty + fs.getAscent());
+        ty += fs.getHeight() + 4;
+        g.setColor(Theme.TEXT_DIM);
+        g.drawString(Texts.t("legend.zero"), x + pad, ty + fs.getAscent());
+    }
+
+    /** The tooltip box next to the cursor (kept inside the map). */
+    private void paintTip(Graphics2D g) {
+        java.util.List<TipLine> lines = tipSource.apply(tipKey);
+        if (lines.isEmpty()) return;
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int pad = 8, gap = 3, sw = 11;
+        int w = 0, h = pad * 2 - gap;
+        java.awt.Font[] fonts = new java.awt.Font[lines.size()];
+        for (int i = 0; i < lines.size(); i++) {
+            TipLine l = lines.get(i);
+            fonts[i] = l.style() == 0 ? Theme.fontBold : l.style() == 2 ? Theme.fontSmall : Theme.font;
+            java.awt.FontMetrics fm = g.getFontMetrics(fonts[i]);
+            w = Math.max(w, fm.stringWidth(l.text()) + (l.swatch() >= 0 ? sw + 7 : 0));
+            h += fm.getHeight() + gap;
+        }
+        w += pad * 2;
+        int x = mouseX + 16, y = mouseY + 20;
+        if (x + w > getWidth() - 4) x = Math.max(4, mouseX - 12 - w);
+        if (y + h > getHeight() - 4) y = Math.max(4, mouseY - 8 - h);
+        g.setColor(new Color(0, 0, 0, 70));
+        g.fillRoundRect(x + 2, y + 3, w, h, 8, 8);
+        g.setColor(Theme.PANEL);
+        g.fillRoundRect(x, y, w, h, 8, 8);
+        g.setColor(Theme.BORDER);
+        g.setStroke(new BasicStroke(1f));
+        g.drawRoundRect(x, y, w, h, 8, 8);
+        int ty = y + pad;
+        for (int i = 0; i < lines.size(); i++) {
+            TipLine l = lines.get(i);
+            g.setFont(fonts[i]);
+            java.awt.FontMetrics fm = g.getFontMetrics();
+            int tx = x + pad;
+            if (l.swatch() >= 0) {
+                Icons.swatch(g, tx, ty + (fm.getHeight() - sw) / 2, sw, l.swatch(), l.subregion(), Math.max(0, l.pattern()), false);
+                tx += sw + 7;
+            }
+            g.setColor(l.style() == 0 ? Theme.TEXT : l.style() == 2 ? Theme.TEXT_DIM : Theme.TEXT);
+            g.drawString(l.text(), tx, ty + fm.getAscent());
+            ty += fm.getHeight() + gap;
+        }
+    }
+
+    /** A sub-region's own pattern (step 4 part 2); unknown ids fall back to their place in the chunk. */
+    static int patternOf(RegionCatalog.Entry e, int index) {
+        return e != null && e.pattern >= 0 ? e.pattern % RegionCatalog.PATTERNS : index % RegionCatalog.PATTERNS;
+    }
+
+    /**
+     * Hatching for a sub-region (step 4 part 2 patterns): 0 = diagonal "/", 1 = cross "x", 2 = dots, 3 = vertical "|".
+     * Anchored to the world so it doesn't slide when panning.
+     */
     private TexturePaint hatch(int rgb, int variant) {
         long key = ((long) rgb << 8) | variant;
         TexturePaint base = hatchCache.computeIfAbsent(key, k -> {
@@ -693,9 +1314,13 @@ public final class MapPanel extends JComponent {
             g.setStroke(new BasicStroke(1.6f));
             switch (variant) {
                 case 0 -> { g.drawLine(0, n, n, 0); g.drawLine(-n, n, n, -n); g.drawLine(0, 2 * n, 2 * n, 0); }
-                case 1 -> { g.drawLine(0, 0, n, n); g.drawLine(-n, 0, n, 2 * n); g.drawLine(0, -n, 2 * n, n); }
-                case 2 -> g.drawLine(n / 2, 0, n / 2, n);
-                default -> g.drawLine(0, n / 2, n, n / 2);
+                case 1 -> {
+                    g.setStroke(new BasicStroke(1.3f));
+                    g.drawLine(0, n, n, 0); g.drawLine(-n, n, n, -n); g.drawLine(0, 2 * n, 2 * n, 0);
+                    g.drawLine(0, 0, n, n); g.drawLine(-n, 0, n, 2 * n); g.drawLine(0, -n, 2 * n, n);
+                }
+                case 2 -> { g.fill(new java.awt.geom.Ellipse2D.Double(0.6, 0.6, 2.8, 2.8)); g.fill(new java.awt.geom.Ellipse2D.Double(4.6, 4.6, 2.8, 2.8)); }
+                default -> g.drawLine(n / 2, 0, n / 2, n);
             }
             g.dispose();
             return new TexturePaint(img, new Rectangle(0, 0, n, n));

@@ -1,6 +1,7 @@
 package com.jordi.trikivalscreatures.regiontool.ui;
 
 import com.jordi.trikivalscreatures.regiontool.data.RegionCatalog;
+import com.jordi.trikivalscreatures.regiontool.data.SpawnResolver;
 import com.jordi.trikivalscreatures.regiontool.world.ChunkDetails;
 import com.jordi.trikivalscreatures.regiontool.world.ChunkTags;
 import com.jordi.trikivalscreatures.regiontool.world.DimensionIndex;
@@ -26,6 +27,8 @@ import java.util.Set;
  * The right bar. Empty with no selection. One chunk: its extended data (position, block range,
  * region file, status, times, data version, surface block and biome) + region + subregions.
  * Several chunks: per chunk its position + region + subregions, separated by lines.
+ * Step 4: "Aparece aqui" (decision 22): the creatures that spawn in the chunk, resolved like the mod does
+ * ({@link SpawnResolver}), from the lists (unsaved edits included). Several chunks: one short line per chunk.
  */
 public final class SelectedChunkPanel extends JPanel {
 
@@ -101,6 +104,7 @@ public final class SelectedChunkPanel extends JPanel {
         content.add(field(Texts.t("chunk.surface"), surface));
         content.add(field(Texts.t("chunk.biome"), biome));
         sections(model.tags(dim, key));
+        spawns(model.tags(dim, key));
         detailsJob = new SwingWorker<>() {
             @Override
             protected ChunkDetails doInBackground() throws Exception {
@@ -145,7 +149,99 @@ public final class SelectedChunkPanel extends JPanel {
             pos.setBorder(BorderFactory.createEmptyBorder(6, 14, 2, 14));
             content.add(left(pos));
             compactTags(model.tags(dim, k));
+            compactSpawns(model.tags(dim, k));
         }
+    }
+
+    /** "Aparece aqui": each creature with a matching entry, land first, then water. */
+    private void spawns(ChunkTags t) {
+        content.add(sectionHeader(Texts.t("spawns.title")));
+        List<SpawnResolver.Result> all = SpawnResolver.resolve(catalog, model.creatures, t);
+        if (all.isEmpty()) {
+            JLabel none = new JLabel(Texts.t(t.isEmpty() ? "spawns.noRegion" : "spawns.none"));
+            none.setForeground(Theme.TEXT_FAINT);
+            content.add(entry(none));
+        }
+        for (boolean water : new boolean[]{false, true}) {
+            List<SpawnResolver.Result> part = all.stream().filter(r -> r.water() == water).toList();
+            if (part.isEmpty()) continue;
+            JLabel g = new JLabel(Texts.t(water ? "spawns.water" : "spawns.land"));
+            g.setFont(Theme.fontSmall);
+            g.setForeground(Theme.TEXT_DIM);
+            g.setBorder(BorderFactory.createEmptyBorder(4, 24, 1, 14));
+            content.add(left(g));
+            for (SpawnResolver.Result r : part) creature(r);
+        }
+        if (!model.creatures.present) {
+            content.add(note(Texts.t("spawns.noFile")));
+        }
+        content.add(note(Texts.t("spawns.note")));
+    }
+
+    /** One creature: name + weight, then group and variants, the entry that counts and the ones that lose. */
+    private void creature(SpawnResolver.Result r) {
+        String name = creatureName(r);
+        JLabel head = new JLabel(r.spawns() ? Texts.t("spawns.weight", name, r.weight()) : Texts.t("spawns.blocked", name));
+        head.setFont(Theme.fontBold);
+        head.setForeground(r.spawns() ? Theme.TEXT : Theme.TEXT_DIM);
+        head.setName("spawn-" + r.creature());
+        head.setBorder(BorderFactory.createEmptyBorder(4, 34, 1, 14));
+        content.add(left(head));
+        if (r.spawns()) {
+            String group = r.minGroup() == r.maxGroup() ? String.valueOf(r.minGroup()) : r.minGroup() + "\u2013" + r.maxGroup();
+            String g = Texts.t(r.defaultGroup() ? "spawns.groupDefault" : "spawns.group", group);
+            String v = r.variants().isEmpty() ? Texts.t("spawns.biomeRule") : String.join(", ", r.variants());
+            content.add(detail(g + "  \u00b7  " + Texts.t("spawns.variants", v), Theme.TEXT));
+        }
+        content.add(detail(Texts.t("spawns.by", matchText(r.winner())), Theme.TEXT_DIM));
+        for (SpawnResolver.Match m : r.others()) {
+            content.add(detail(Texts.t("spawns.loses", matchText(m), m.row().weight()), Theme.TEXT_FAINT));
+        }
+    }
+
+    /** "sub-region Nido de Pejelagartos" / "region Mallorca". */
+    private static String matchText(SpawnResolver.Match m) {
+        return Texts.t(m.entry().kind == RegionCatalog.Kind.REGION ? "spawns.region" : "spawns.subregion", m.entry().name);
+    }
+
+    private String creatureName(SpawnResolver.Result r) {
+        if (r.info() != null) return r.info().name(Texts.language());
+        String id = r.creature();
+        return id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
+    }
+
+    /** Several chunks: "Aparece: Pejelagarto 50 \u00b7 DracoPez 6" (0 = blocked), or the empty mark. */
+    private void compactSpawns(ChunkTags t) {
+        List<SpawnResolver.Result> all = SpawnResolver.resolve(catalog, model.creatures, t);
+        if (all.isEmpty()) {
+            content.add(field(Texts.t("spawns.short"), (JLabel) null));
+            return;
+        }
+        StringBuilder b = new StringBuilder();
+        for (SpawnResolver.Result r : all) {
+            if (b.length() > 0) b.append("  \u00b7  ");
+            b.append(creatureName(r)).append(' ').append(r.weight());
+        }
+        JLabel v = new JLabel(b.toString());
+        v.setForeground(Theme.TEXT);
+        content.add(field(Texts.t("spawns.short"), v));
+    }
+
+    private static Component detail(String text, Color colour) {
+        JLabel l = new JLabel(text);
+        l.setFont(Theme.fontSmall);
+        l.setForeground(colour);
+        l.setBorder(BorderFactory.createEmptyBorder(1, 34, 1, 14));
+        return left(l);
+    }
+
+    /** A small wrapped note under a section. */
+    private static Component note(String text) {
+        JLabel l = new JLabel("<html><div style='width:" + Math.round(215 * Theme.scale()) + "px'>" + text + "</div></html>");
+        l.setFont(Theme.fontSmall);
+        l.setForeground(Theme.TEXT_FAINT);
+        l.setBorder(BorderFactory.createEmptyBorder(8, 24, 4, 14));
+        return left(l);
     }
 
     /** One chunk: a "Region" section and a "Subregions" section, each with its own header line. */
@@ -177,7 +273,7 @@ public final class SelectedChunkPanel extends JPanel {
         RegionCatalog.Entry e = catalog == null ? null : catalog.get(kind, id);
         String text = e == null || e.name.equals(id) ? id : e.name + "  (" + id + ")";
         JLabel l = new JLabel(text);
-        if (e != null) l.setIcon(Icons.swatchIcon(e.colour, kind == RegionCatalog.Kind.SUBREGION));
+        if (e != null) l.setIcon(Icons.swatchIcon(e.colour, kind == RegionCatalog.Kind.SUBREGION, Math.max(0, e.pattern)));
         l.setIconTextGap(8);
         l.setForeground(Theme.TEXT);
         return l;

@@ -42,6 +42,8 @@ public final class RegionCatalog {
         public boolean visible = true;
         /** -1 = not given yet (gets the first free palette colour). */
         public int colour = -1;
+        /** Sub-regions only: hatching pattern 0 = diagonal, 1 = cross, 2 = dots, 3 = vertical; -1 = not given yet. */
+        public int pattern = -1;
         public int chunkCount;
         public List<SpawnRow> spawns = new ArrayList<>();
 
@@ -58,6 +60,7 @@ public final class RegionCatalog {
             e.group = group;
             e.visible = visible;
             e.colour = colour;
+            e.pattern = pattern;
             e.chunkCount = chunkCount;
             e.spawns = new ArrayList<>(spawns);
             return e;
@@ -72,13 +75,20 @@ public final class RegionCatalog {
     }
 
     /**
-     * Fixed palettes (until step 4: by order). They stay away from map colours: no greens (grass, leaves), sand
-     * yellows, water blues or dirt browns. Regions are fills, subregions hatching, so the palettes can overlap.
+     * Fixed palettes. They stay away from map colours: no greens (grass, leaves), sand yellows, water blues or dirt
+     * browns, and (step 4, Jordi 2026-12-14) **no greys, white or black**: those are the filter's colours, so a grey
+     * region looked the same filtered or not. Regions are fills, sub-regions hatching, so the palettes can overlap.
      */
-    public static final int[] REGION_PALETTE = {0xFF2D95, 0xA040FF, 0xFF3B30, 0x00E5FF, 0xFF8A00, 0xFFFFFF,
-            0x6A5CFF, 0xFF7AD9, 0xD500F9, 0xB0B0FF, 0xFF5E7E, 0x2A2A2A};
-    public static final int[] SUBREGION_PALETTE = {0xFFFFFF, 0xFF00E5, 0x00F0FF, 0xFF4D4D, 0xFF9F1C, 0xB388FF,
-            0xFF8FC7, 0x111111, 0xE0E0E0, 0x7C4DFF, 0xFF1744, 0x18FFFF};
+    public static final int[] REGION_PALETTE = {0xFF2D95, 0xA040FF, 0xFF3B30, 0x00E5FF, 0xFF8A00, 0x6A5CFF,
+            0xFF7AD9, 0xD500F9, 0xFF5E7E, 0x7C4DFF, 0xFFB3E6, 0xE040FB};
+    public static final int[] SUBREGION_PALETTE = {0xFF00E5, 0x00F0FF, 0xFF4D4D, 0xFF9F1C, 0xB388FF, 0xFF8FC7,
+            0x7C4DFF, 0xFF1744, 0xEA80FC, 0xFF6E40, 0xF50057, 0x40C4FF};
+    /** Number of sub-region hatching patterns (diagonal, cross, dots, vertical). */
+    public static final int PATTERNS = 4;
+
+    public static int[] palette(Kind k) {
+        return k == Kind.REGION ? REGION_PALETTE : SUBREGION_PALETTE;
+    }
 
     private final Map<String, Entry> regions = new LinkedHashMap<>();
     private final Map<String, Entry> subregions = new LinkedHashMap<>();
@@ -171,11 +181,20 @@ public final class RegionCatalog {
      */
     public void recolour() {
         for (Kind k : Kind.values()) {
-            int[] palette = k == Kind.REGION ? REGION_PALETTE : SUBREGION_PALETTE;
+            int[] palette = palette(k);
             List<String> ids = new ArrayList<>(map(k).keySet());
             ids.sort(null);
             for (String id : ids) {
                 Entry e = map(k).get(id);
+                // a colour that's no longer in the palette (the old greys, white, black) is given again
+                if (e.colour >= 0 && java.util.Arrays.stream(palette).noneMatch(c -> c == e.colour)) e.colour = -1;
+                if (k == Kind.SUBREGION && e.pattern < 0) {
+                    int[] uses = new int[PATTERNS];
+                    for (Entry o : map(k).values()) if (o.pattern >= 0 && o.pattern < PATTERNS) uses[o.pattern]++;
+                    int best = 0;
+                    for (int p = 1; p < PATTERNS; p++) if (uses[p] < uses[best]) best = p;
+                    e.pattern = best;
+                }
                 if (e.colour >= 0) continue;
                 int best = palette[0], bestUses = Integer.MAX_VALUE;
                 for (int c : palette) {
@@ -242,6 +261,7 @@ public final class RegionCatalog {
                         if (Json.str(m.get("colour")) != null && Json.str(m.get("colour")).matches("#[0-9A-Fa-f]{6}")) {
                             e.colour = Integer.parseInt(Json.str(m.get("colour")).substring(1), 16);
                         }
+                        if (m.get("pattern") instanceof Number pn && pn.intValue() >= 0 && pn.intValue() < PATTERNS) e.pattern = pn.intValue();
                         List<Object> spawns = Json.arr(m.get("spawns"));
                         if (spawns != null) {
                             for (Object s : spawns) {
@@ -276,6 +296,7 @@ public final class RegionCatalog {
                 if (e.group != null && !e.group.isBlank()) m.put("group", e.group);
                 if (!e.visible) m.put("visible", false);
                 if (e.colour >= 0) m.put("colour", String.format("#%06X", e.colour));
+                if (e.kind == Kind.SUBREGION && e.pattern >= 0) m.put("pattern", (long) e.pattern);
                 if (!e.spawns.isEmpty()) {
                     List<Object> rows = new ArrayList<>();
                     for (SpawnRow r : e.spawns) rows.add(r.toJson());

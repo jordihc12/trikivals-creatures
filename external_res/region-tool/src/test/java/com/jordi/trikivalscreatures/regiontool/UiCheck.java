@@ -365,6 +365,314 @@ public final class UiCheck {
         check("Restore puts the world back (13,13 not Mallorca) and makes a backup first", !"mallorca".equals(window.model().tags(Dimension.OVERWORLD, 13, 13).region())
                 && com.jordi.trikivalscreatures.regiontool.save.Backups.list(world).size() == 2);
 
+        // ---- Step 4, part 1: filter, tooltip, spawns here ----
+        key(KeyEvent.VK_V, false);
+        String ow = Dimension.OVERWORLD;
+        long[] mal = visibleChunk(t -> "mallorca".equals(t.region()));
+        long[] other = visibleChunk(t -> t.region() != null && !"mallorca".equals(t.region()));
+        Point park = centre(rows(1));
+        // right click > Filtrar por Esta
+        click(listRow(0, "mallorca", 120), InputEvent.BUTTON3_DOWN_MASK);
+        Thread.sleep(400);
+        JMenuItem filterBy = find(window, JMenuItem.class, mi -> "filter-by".equals(mi.getName()) && mi.isShowing());
+        if (filterBy == null) for (Window w : Window.getWindows()) if (filterBy == null && w.isShowing()) filterBy = find(w, JMenuItem.class, mi -> "filter-by".equals(mi.getName()) && mi.isShowing());
+        check("right click on a list entry offers 'Filtrar por Esta'", filterBy != null);
+        click(centre(filterBy), InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(400);
+        check("the map is filtered by Mallorca (status bar shows it and its chunk count)", "Mallorca".equals(window.filterText())
+                && window.filter().ids(window.model().catalog, RegionCatalog.Kind.REGION).equals(java.util.Set.of("mallorca"))
+                && window.map().filtered() && named(window, "filter-status", JLabel.class).getText().contains("Mallorca")
+                && named(window, "filter-picker", AbstractButton.class).getText().contains("Mallorca"));
+        robot.mouseMove(park.x, park.y);
+        Thread.sleep(300);
+        java.awt.Color otherFiltered = pixel(other), malFiltered = pixel(mal);
+        shot("31-filter-mallorca");
+        // the other regions stay visible in greys (Jordi, 2026-12-14): region fill, sub-region hatching
+        long[] greyRegion = visibleChunk(t -> t.region() != null && !"mallorca".equals(t.region()) && t.subregions().isEmpty());
+        long[] subAlone = visibleChunk(t -> t.region() == null && !t.subregions().isEmpty());
+        long[] empty = visibleChunk(t -> t.isEmpty());
+        long[] subOnRegion = findChunk(t -> t.region() != null && !"mallorca".equals(t.region()) && !t.subregions().isEmpty());
+        int[] gr = average(greyRegion), sa = average(subAlone), em = average(empty);
+        check("filtered: another region is a grey fill, lighter than empty chunks", sum(gr) > sum(em) + 45);
+        check("filtered: a sub-region without a region shows as grey hatching", sum(sa) > sum(em) + 15);
+        if (subOnRegion != null) {
+            check("filtered: a sub-region on a region is lighter hatching on the region grey", sum(average(subOnRegion)) > sum(gr) + 15);
+        }
+        check("filtered: Mallorca keeps its own colour (not grey)", !java.util.Arrays.equals(average(mal), gr)
+                && Math.abs(average(mal)[0] - average(mal)[2]) > 20);
+        // eye closed: the filter still shows Mallorca
+        click(listRow(0, "mallorca", 35), InputEvent.BUTTON1_DOWN_MASK);
+        robot.mouseMove(park.x, park.y);
+        Thread.sleep(300);
+        boolean hidden = !window.model().catalog.get(RegionCatalog.Kind.REGION, "mallorca").visible;
+        java.awt.Color malEyeClosed = pixel(mal);
+        check("the filter wins over the eye (Mallorca's eye closed, still drawn)", hidden && malEyeClosed.equals(malFiltered));
+        key(KeyEvent.VK_F, false);
+        Thread.sleep(400);
+        // (the list opened with F; close it with Esc, then Shift+F clears)
+        robot.keyPress(KeyEvent.VK_ESCAPE);
+        robot.keyRelease(KeyEvent.VK_ESCAPE);
+        Thread.sleep(300);
+        shiftKey(KeyEvent.VK_F);
+        robot.mouseMove(park.x, park.y);
+        Thread.sleep(300);
+        check("Shift+F clears the filter", window.filter().isEmpty() && !window.map().filtered()
+                && named(window, "filter-status", JLabel.class).getText().isEmpty());
+        check("without the filter the eye hides Mallorca again, and other regions get their colours back",
+                !pixel(mal).equals(malFiltered) && !pixel(other).equals(otherFiltered));
+        click(listRow(0, "mallorca", 35), InputEvent.BUTTON1_DOWN_MASK); // eye open again
+        Thread.sleep(200);
+
+        // F opens the list with a search field; typing narrows it, Enter picks
+        key(KeyEvent.VK_F, false);
+        Thread.sleep(500);
+        JDialog fp = null;
+        for (Window w : Window.getWindows()) if (w instanceof JDialog fd && "filter-popup".equals(fd.getName()) && fd.isShowing()) fp = fd;
+        check("F opens the filter list", fp != null);
+        type("nido");
+        Thread.sleep(300);
+        javax.swing.JList<?> fl = named(fp, "filter-list", javax.swing.JList.class);
+        check("typing narrows the list (sub-region header, its group, Nido de Pejelagartos)", fl.getModel().getSize() == 3);
+        shot(fp, "32-filter-search");
+        robot.keyPress(KeyEvent.VK_ENTER);
+        robot.keyRelease(KeyEvent.VK_ENTER);
+        Thread.sleep(400);
+        check("Enter adds it and the list stays open: the map is filtered by the sub-region", "Nido de Pejelagartos".equals(window.filterText())
+                && window.filter().ids(window.model().catalog, RegionCatalog.Kind.SUBREGION).equals(java.util.Set.of("peje-nido")) && fp.isShowing());
+        robot.keyPress(KeyEvent.VK_ESCAPE);
+        robot.keyRelease(KeyEvent.VK_ESCAPE);
+        Thread.sleep(400);
+        check("Esc closes the list and the map has the keyboard back", !fp.isShowing() && focusOnMap());
+        // painting with another brush still works, with a warning
+        clickListEntry(0, "mallorca");
+        check("brush isn't the filter: the status bar warns", window.filterBrushWarning());
+        int pend = window.model().pendingChunks();
+        long[] free = visibleChunk(t -> t.isEmpty());
+        click(chunk((int) free[0], (int) free[1]), InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(300);
+        check("painting still works while filtered", window.model().pendingChunks() > pend);
+        key(KeyEvent.VK_Z, true);
+        clickListEntry(1, "peje-nido");
+        check("brush = the filtered sub-region: no warning", !window.filterBrushWarning());
+        shiftKey(KeyEvent.VK_F);
+        key(KeyEvent.VK_V, false);
+        check("F, Shift+F and T are listed shortcuts (Edit > Filtro, View)", "F".equals(com.jordi.trikivalscreatures.regiontool.ui.Shortcuts.describe(
+                com.jordi.trikivalscreatures.regiontool.ui.Shortcuts.get(com.jordi.trikivalscreatures.regiontool.ui.Shortcuts.Action.FILTER_PICK)))
+                && "T".equals(com.jordi.trikivalscreatures.regiontool.ui.Shortcuts.describe(
+                com.jordi.trikivalscreatures.regiontool.ui.Shortcuts.get(com.jordi.trikivalscreatures.regiontool.ui.Shortcuts.Action.TOOLTIP))));
+
+        // ---- multi-filter: several entries, groups (live), the filter text, sub-region on its region ----
+        com.jordi.trikivalscreatures.regiontool.ui.FilterPicker picker = named(window, "filter-picker", com.jordi.trikivalscreatures.regiontool.ui.FilterPicker.class);
+        key(KeyEvent.VK_F, false);
+        Thread.sleep(500);
+        clickFilterRow(picker, RegionCatalog.Kind.REGION, "mallorca", null);
+        clickFilterRow(picker, RegionCatalog.Kind.REGION, "oceano_atlantico", null);
+        check("two regions ticked: '2 regiones' on the button and in the status bar, the list stays open",
+                "2 regiones".equals(window.filterText()) && picker.getText().equals("2 regiones") && picker.popupShowing()
+                        && named(window, "filter-status", JLabel.class).getText().contains("2 regiones"));
+        shot("36-multi-filter");
+        clickFilterRow(picker, RegionCatalog.Kind.REGION, "mallorca", null);
+        check("clicking a filtered row takes it out: 'Oc\u00e9ano Atl\u00e1ntico'", "Oc\u00e9ano Atl\u00e1ntico".equals(window.filterText()));
+        clickFilterRow(picker, RegionCatalog.Kind.REGION, "oceano_atlantico", null);
+        clickFilterRow(picker, RegionCatalog.Kind.REGION, null, "Islas");
+        check("a group alone: its name", "Islas".equals(window.filterText())
+                && window.filter().ids(window.model().catalog, RegionCatalog.Kind.REGION).contains("isla-norte"));
+        clickFilterRow(picker, RegionCatalog.Kind.SUBREGION, null, null);
+        check("two groups: '2 grupos'", "2 grupos".equals(window.filterText()));
+        clickFilterRow(picker, RegionCatalog.Kind.SUBREGION, null, null);
+        clickFilterRow(picker, RegionCatalog.Kind.SUBREGION, "toledo", null);
+        check("a group plus an entry: the entries counted ('1 regi\u00f3n, 1 sub-regi\u00f3n')",
+                "1 regi\u00f3n, 1 sub-regi\u00f3n".equals(window.filterText()));
+        robot.keyPress(KeyEvent.VK_ESCAPE);
+        robot.keyRelease(KeyEvent.VK_ESCAPE);
+        Thread.sleep(300);
+        SwingUtilities.invokeAndWait(() -> {
+            RegionCatalog.Entry sur = new RegionCatalog.Entry(RegionCatalog.Kind.REGION, "isla-sur");
+            sur.name = "Isla Sur";
+            sur.group = "Islas";
+            window.model().create(sur);
+        });
+        Thread.sleep(300);
+        check("groups are live: a new region in Islas joins the filter", window.filter().ids(window.model().catalog, RegionCatalog.Kind.REGION).contains("isla-sur")
+                && "2 regiones, 1 sub-regi\u00f3n".equals(window.filterText()));
+        key(KeyEvent.VK_Z, true);
+        shiftKey(KeyEvent.VK_F);
+        key(KeyEvent.VK_V, false);
+        // a filtered sub-region sits on its region's grey (dimmed terrain), not on bright terrain (Jordi, 10:47)
+        long[] nest = visibleChunk(t -> "mallorca".equals(t.region()) && t.subregions().contains("peje-nido"));
+        click(listRow(0, "mallorca", 120), InputEvent.BUTTON3_DOWN_MASK);
+        Thread.sleep(400);
+        clickPopupItem("filter-by");
+        robot.mouseMove(park.x, park.y);
+        Thread.sleep(300);
+        int[] nestByRegion = average(nest);
+        shiftKey(KeyEvent.VK_F);
+        click(listRow(1, "peje-nido", 120), InputEvent.BUTTON3_DOWN_MASK);
+        Thread.sleep(400);
+        clickPopupItem("filter-by");
+        robot.mouseMove(park.x, park.y);
+        Thread.sleep(300);
+        int[] nestBySub = average(nest);
+        shot("37-filter-subregion-on-region");
+        check("filtered sub-region: its chunk keeps the dimmed terrain + region grey (darker than with its region filtered)",
+                "Nido de Pejelagartos".equals(window.filterText()) && sum(nestBySub) + 30 < sum(nestByRegion));
+        shiftKey(KeyEvent.VK_F);
+
+        // tooltip after a short pause; moving to another chunk hides it; T turns it off
+        Point mp = chunk((int) mal[0], (int) mal[1]);
+        robot.mouseMove(mp.x, mp.y);
+        robot.mouseMove(mp.x + 1, mp.y + 1);
+        Thread.sleep(com.jordi.trikivalscreatures.regiontool.ui.MapPanel.TOOLTIP_DELAY + 400);
+        boolean tipShown = window.map().tooltipShowing();
+        boolean tipMallorca = window.map().tooltipLines().stream().anyMatch(l -> l.text().equals("Mallorca"));
+        check("the tooltip shows after a pause, with the chunk's region", tipShown && tipMallorca);
+        shot("33-tooltip");
+        Point op = chunk((int) other[0], (int) other[1]);
+        robot.mouseMove(op.x, op.y);
+        Thread.sleep(60);
+        check("moving to another chunk hides it at once", !window.map().tooltipShowing());
+        key(KeyEvent.VK_T, false);
+        robot.mouseMove(mp.x, mp.y);
+        Thread.sleep(com.jordi.trikivalscreatures.regiontool.ui.MapPanel.TOOLTIP_DELAY + 400);
+        check("T turns the tooltip off", !window.map().tooltipShowing() && !window.settingsForChecks().mapTooltip);
+        key(KeyEvent.VK_T, false);
+
+        // spawns here: rows typed in the lists (not saved) show in the right bar at once
+        SwingUtilities.invokeAndWait(() -> {
+            RegionCatalog cat = window.model().catalog;
+            RegionCatalog.Entry m = cat.get(RegionCatalog.Kind.REGION, "mallorca"), me = m.copy();
+            me.spawns = new ArrayList<>(List.of(new com.jordi.trikivalscreatures.regiontool.data.SpawnRow("trikivals-creatures:pejelagarto", 20, 0, 0, List.of())));
+            window.model().edit(m, me);
+            RegionCatalog.Entry n = cat.get(RegionCatalog.Kind.SUBREGION, "peje-nido"), ne = n.copy();
+            ne.spawns = new ArrayList<>(List.of(new com.jordi.trikivalscreatures.regiontool.data.SpawnRow("trikivals-creatures:pejelagarto", 50, 3, 6, List.of())));
+            window.model().edit(n, ne);
+        });
+        click(chunk((int) mal[0], (int) mal[1]), InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(500);
+        JLabel peje = find(window, JLabel.class, l -> "spawn-trikivals-creatures:pejelagarto".equals(l.getName()) && l.isShowing());
+        check("spawns here: Pejelagarto 20 from Mallorca (default group)", peje != null && peje.getText().contains("20"));
+        shot("34-spawns-here");
+        clickListEntry(1, "peje-nido");
+        click(chunk((int) mal[0], (int) mal[1]), InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(300);
+        key(KeyEvent.VK_V, false);
+        click(chunk((int) mal[0], (int) mal[1]), InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(500);
+        peje = find(window, JLabel.class, l -> "spawn-trikivals-creatures:pejelagarto".equals(l.getName()) && l.isShowing());
+        check("painting Nido on it: 50 from the sub-region (unsaved, live)", peje != null && peje.getText().contains("50"));
+        shot("35-spawns-here-subregion");
+        // two chunks: one short line each
+        robot.keyPress(KeyEvent.VK_SHIFT);
+        click(chunk((int) other[0], (int) other[1]), InputEvent.BUTTON1_DOWN_MASK);
+        robot.keyRelease(KeyEvent.VK_SHIFT);
+        Thread.sleep(500);
+        check("several chunks: a short 'Aparece' line per chunk", all(window, JLabel.class, l -> Texts.t("spawns.short").equals(l.getText()) && l.isShowing()).size() == 2);
+        // ---- part 2: region labels (L) ----
+        key(KeyEvent.VK_V, false);
+        robot.mouseMove(park.x, park.y);
+        Thread.sleep(300);
+        check("region names on the map: Mallorca's patch is labelled at 100%", window.map().labelsShown().contains("mallorca"));
+        check("one zoom for every name: the long 'Oc\u00e9ano Atl\u00e1ntico' shows at 100% too", window.map().labelsShown().contains("oceano_atlantico"));
+        shot("41-labels-100");
+        double[] mc = window.map().labelCentre("mallorca");
+        check("Mallorca's name is centred on its patch (chunks 0..5 -> block 48, 48)", mc != null && mc[0] == 48 && mc[1] == 48);
+        key(KeyEvent.VK_MINUS, false);
+        Thread.sleep(300);
+        check("below the names' zoom (50%) no name shows", window.map().labelsShown().isEmpty());
+        key(KeyEvent.VK_PLUS, false);
+        Thread.sleep(300);
+        key(KeyEvent.VK_L, false);
+        Thread.sleep(200);
+        check("L hides the region names", window.map().labelsShown().isEmpty() && !window.settingsForChecks().mapLabels);
+        key(KeyEvent.VK_L, false);
+        Thread.sleep(200);
+
+        // ---- part 2: creature mode (tabs in the filter list) ----
+        long[] malPlain = visibleChunk(t -> "mallorca".equals(t.region()) && t.subregions().isEmpty());
+        long[] malNest = visibleChunk(t -> "mallorca".equals(t.region()) && t.subregions().contains("peje-nido"));
+        key(KeyEvent.VK_F, false);
+        Thread.sleep(500);
+        clickNamedIn("filter-tab-creatures");
+        check("the Criaturas tab lists the creatures", picker.tab() == 1 && picker.rowOfCreature("trikivals-creatures:pejelagarto") >= 0);
+        clickCreatureRow(picker, "trikivals-creatures:pejelagarto");
+        check("picking Pejelagarto: creature mode, button and status bar say so", "trikivals-creatures:pejelagarto".equals(window.filter().creature())
+                && "Pejelagarto".equals(picker.getText()) && named(window, "filter-status", JLabel.class).getText().contains("Pejelagarto"));
+        robot.keyPress(KeyEvent.VK_ESCAPE);
+        robot.keyRelease(KeyEvent.VK_ESCAPE);
+        robot.mouseMove(park.x, park.y);
+        Thread.sleep(400);
+        int[] range = window.map().heatRange();
+        check("heat scale from the creature's lowest to highest weight (20 to 50)", range[0] == 20 && range[1] == 50);
+        int[] plainC = average(malPlain), nestC = average(malNest), emptyC = average(visibleChunk(t -> t.isEmpty()));
+        check("heat colours: weight 50 (Nido) darker than weight 20 (Mallorca), both stronger than empty chunks",
+                sum(nestC) + 30 < sum(plainC) && plainC[2] > plainC[1] + 25 && sum(plainC) > sum(emptyC) + 40);
+        shot("39-creature-mode");
+        Point np = chunk((int) malNest[0], (int) malNest[1]);
+        robot.mouseMove(np.x, np.y);
+        robot.mouseMove(np.x + 1, np.y + 1);
+        Thread.sleep(com.jordi.trikivalscreatures.regiontool.ui.MapPanel.TOOLTIP_DELAY + 400);
+        check("creature mode tooltip: the creature's weight in that chunk", window.map().tooltipLines().stream().anyMatch(l -> l.text().contains("50")));
+        robot.mouseMove(park.x, park.y);
+        key(KeyEvent.VK_F, false);
+        Thread.sleep(500);
+        clickNamedIn("filter-tab-regions");
+        clickFilterRow(picker, RegionCatalog.Kind.REGION, "mallorca", null);
+        check("a region row brings back region mode", window.filter().creature() == null && "Mallorca".equals(window.filterText()));
+        robot.keyPress(KeyEvent.VK_ESCAPE);
+        robot.keyRelease(KeyEvent.VK_ESCAPE);
+        Thread.sleep(300);
+        shiftKey(KeyEvent.VK_F);
+        check("Shift+F clears everything", window.filter().isEmpty());
+
+        // usage tags in the lists: "sin usar" (nowhere) and "otra dim." (not in the dimension shown)
+        com.jordi.trikivalscreatures.regiontool.ui.RegionListPanel rl = (com.jordi.trikivalscreatures.regiontool.ui.RegionListPanel)
+                all(window, Component.class, cmp -> cmp instanceof com.jordi.trikivalscreatures.regiontool.ui.RegionListPanel).get(0);
+        RegionCatalog cat0 = window.model().catalog;
+        check("list tag: Isla Norte (painted nowhere) is 'sin usar', Mallorca has none",
+                rl.tag(cat0.get(RegionCatalog.Kind.REGION, "isla-norte")) == 1 && rl.tag(cat0.get(RegionCatalog.Kind.REGION, "mallorca")) == 0);
+        key(KeyEvent.VK_2, true);
+        Thread.sleep(800);
+        check("list tag in the Nether: Oc\u00e9ano Atl\u00e1ntico (Overworld only) is 'otra dim.', Mallorca has none",
+                rl.tag(cat0.get(RegionCatalog.Kind.REGION, "oceano_atlantico")) == 2 && rl.tag(cat0.get(RegionCatalog.Kind.REGION, "mallorca")) == 0
+                        && rl.tag(cat0.get(RegionCatalog.Kind.REGION, "isla-norte")) == 1);
+        shot("38-list-usage-tags");
+        key(KeyEvent.VK_1, true);
+        Thread.sleep(800);
+        check("back in the Overworld the 'otra dim.' tag goes", rl.tag(cat0.get(RegionCatalog.Kind.REGION, "oceano_atlantico")) == 0);
+        // Jordi's bug (11:58): an unsaved, filtered region kept its name on the map after Reload, others lost theirs
+        SwingUtilities.invokeAndWait(() -> {
+            RegionCatalog.Entry pj = new RegionCatalog.Entry(RegionCatalog.Kind.REGION, "pejelagartia");
+            pj.name = "Pejelagartia";
+            window.model().create(pj);
+            RegionCatalog.Entry pje = window.model().catalog.get(RegionCatalog.Kind.REGION, "pejelagartia");
+            com.jordi.trikivalscreatures.regiontool.edit.WorldModel.ChunkCommand cc = window.model().new ChunkCommand(Dimension.OVERWORLD);
+            cc.painted = pje;
+            for (int x = -10; x <= -3; x++) for (int z = 4; z <= 11; z++) {
+                long k = com.jordi.trikivalscreatures.regiontool.world.DimensionIndex.key(x, z);
+                if (window.model().paintable(Dimension.OVERWORLD, k) && window.model().tags(Dimension.OVERWORLD, k).isEmpty())
+                    cc.change(k, com.jordi.trikivalscreatures.regiontool.edit.WorldModel.brushed(window.model().tags(Dimension.OVERWORLD, k), pje, false));
+            }
+            window.model().push(cc);
+        });
+        Thread.sleep(300);
+        click(listRow(0, "pejelagartia", 120), InputEvent.BUTTON3_DOWN_MASK);
+        Thread.sleep(400);
+        clickPopupItem("filter-by");
+        robot.mouseMove(park.x, park.y);
+        Thread.sleep(400);
+        boolean pjLabel = window.map().labelsShown().contains("pejelagartia");
+        key(KeyEvent.VK_F5, false);
+        JDialog rl2 = waitDialog();
+        clickButton(rl2, Texts.t("unsaved.discard"), 0);
+        Thread.sleep(5000);
+        robot.mouseMove(park.x, park.y);
+        Thread.sleep(400);
+        check("after Reload without saving: no name for the unsaved region, the others' names are back",
+                pjLabel && !window.map().labelsShown().contains("pejelagartia") && window.map().labelsShown().contains("mallorca"));
+        shot("40-reload-labels");
+        shiftKey(KeyEvent.VK_F);
+        check("no uncaught errors in step 4", uncaught.get() == null);
+
         // ---- Settings (part 2) ----
         key(KeyEvent.VK_COMMA, true);
         JDialog st = waitDialog();
@@ -375,7 +683,13 @@ public final class UiCheck {
         Thread.sleep(300);
         key(KeyEvent.VK_P, false);
         Thread.sleep(300);
+        clickNamed(st, "tab-general");
+        check("Settings > General has 'Nombres de regiones desde el zoom' (100 %)", (Integer) named(st, "labelsZoom", JComboBox.class).getSelectedItem() == 100);
+        clickNamed(st, "tab-shortcuts");
         check("Settings: Brush rebound to P", "P".equals(named(st, "key-TOOL_BRUSH", AbstractButton.class).getText()));
+        check("Settings > Shortcuts lists the step 4 keys (F, Shift+F, T)", "F".equals(named(st, "key-FILTER_PICK", AbstractButton.class).getText())
+                && named(st, "key-FILTER_CLEAR", AbstractButton.class).getText().endsWith("+F")
+                && "T".equals(named(st, "key-TOOLTIP", AbstractButton.class).getText()));
         clickNamed(st, "key-TOOL_AREA");
         Thread.sleep(300);
         key(KeyEvent.VK_P, false);
@@ -485,6 +799,121 @@ public final class UiCheck {
     }
 
     // ---- helpers ----
+
+    /** A chunk of the Overworld whose region data matches and whose centre is on screen, {x, z}. */
+    private static long[] visibleChunk(Predicate<com.jordi.trikivalscreatures.regiontool.world.ChunkTags> p) throws Exception {
+        AtomicReference<long[]> ref = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            var m = window.model();
+            var idx = m.indexes.get(Dimension.OVERWORLD);
+            java.awt.Dimension size = window.map().getSize();
+            for (long k : idx.chunks.keySet()) {
+                int x = com.jordi.trikivalscreatures.regiontool.world.DimensionIndex.keyX(k), z = com.jordi.trikivalscreatures.regiontool.world.DimensionIndex.keyZ(k);
+                Point c = window.map().chunkCentre(x, z);
+                if (c.x < 40 || c.y < 40 || c.x > size.width - 220 || c.y > size.height - 160) continue;
+                if (!m.paintable(Dimension.OVERWORLD, k) || !p.test(m.tags(Dimension.OVERWORLD, k))) continue;
+                ref.set(new long[]{x, z});
+                return;
+            }
+        });
+        if (ref.get() == null) throw new IllegalStateException("no visible chunk matches");
+        return ref.get();
+    }
+
+    /** Clicks a row of the open filter list: an entry (id) or a group (id null; group null = "Sin Grupo"). */
+    private static void clickFilterRow(com.jordi.trikivalscreatures.regiontool.ui.FilterPicker picker, RegionCatalog.Kind kind, String id, String group) throws Exception {
+        AtomicReference<Point> ref = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            int i = picker.rowOf(kind, id, group);
+            if (i < 0) return;
+            javax.swing.JList<?> l = picker.listForChecks();
+            l.ensureIndexIsVisible(i);
+            Rectangle b = l.getCellBounds(i, i);
+            Point o = l.getLocationOnScreen();
+            ref.set(new Point(o.x + b.x + 60, o.y + b.y + b.height / 2));
+        });
+        if (ref.get() == null) throw new IllegalStateException("no filter row " + kind + " " + id + " " + group);
+        click(ref.get(), InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(250);
+    }
+
+    /** Clicks a showing component (any window) by name. */
+    private static void clickNamedIn(String name) throws Exception {
+        Component c = null;
+        for (Window w : Window.getWindows()) if (c == null && w.isShowing()) c = find(w, Component.class, x -> name.equals(x.getName()) && x.isShowing());
+        if (c == null) throw new IllegalStateException("not found: " + name);
+        click(centre(c), InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(300);
+    }
+
+    private static void clickCreatureRow(com.jordi.trikivalscreatures.regiontool.ui.FilterPicker picker, String id) throws Exception {
+        AtomicReference<Point> ref = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            int i = picker.rowOfCreature(id);
+            if (i < 0) return;
+            javax.swing.JList<?> l = picker.listForChecks();
+            Rectangle b = l.getCellBounds(i, i);
+            Point o = l.getLocationOnScreen();
+            ref.set(new Point(o.x + b.x + 60, o.y + b.y + b.height / 2));
+        });
+        if (ref.get() == null) throw new IllegalStateException("no creature row " + id);
+        click(ref.get(), InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(300);
+    }
+
+    /** Clicks a showing item of a pop-up menu by name. */
+    private static void clickPopupItem(String name) throws Exception {
+        JMenuItem it = null;
+        for (Window w : Window.getWindows()) if (it == null && w.isShowing()) it = find(w, JMenuItem.class, mi -> name.equals(mi.getName()) && mi.isShowing());
+        if (it == null) throw new IllegalStateException("no menu item " + name);
+        click(centre(it), InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(300);
+    }
+
+    /** Like visibleChunk, or null when no chunk on screen matches. */
+    private static long[] findChunk(Predicate<com.jordi.trikivalscreatures.regiontool.world.ChunkTags> p) throws Exception {
+        try {
+            return visibleChunk(p);
+        } catch (IllegalStateException e) {
+            return null;
+        }
+    }
+
+    /** Average colour {r, g, b} of a chunk's square on screen (inner part, away from the grid lines). */
+    private static int[] average(long[] c) throws Exception {
+        Point a = chunk((int) c[0], (int) c[1]);
+        java.awt.image.BufferedImage img = robot.createScreenCapture(new Rectangle(a.x - 5, a.y - 5, 10, 10));
+        long r = 0, g = 0, b = 0;
+        for (int y = 0; y < 10; y++) for (int x = 0; x < 10; x++) {
+            int rgb = img.getRGB(x, y);
+            r += (rgb >> 16) & 0xFF;
+            g += (rgb >> 8) & 0xFF;
+            b += rgb & 0xFF;
+        }
+        return new int[]{(int) (r / 100), (int) (g / 100), (int) (b / 100)};
+    }
+
+    private static int sum(int[] c) {
+        return c[0] + c[1] + c[2];
+    }
+
+    private static java.awt.Color pixel(long[] c) throws Exception {
+        Point p = chunk((int) c[0], (int) c[1]);
+        return robot.getPixelColor(p.x, p.y);
+    }
+
+    private static int brightness(java.awt.Color c) {
+        return c.getRed() + c.getGreen() + c.getBlue();
+    }
+
+    private static void shiftKey(int code) {
+        robot.keyPress(KeyEvent.VK_SHIFT);
+        robot.keyPress(code);
+        robot.keyRelease(code);
+        robot.keyRelease(KeyEvent.VK_SHIFT);
+        robot.waitForIdle();
+        try { Thread.sleep(200); } catch (InterruptedException ignored) { }
+    }
 
     private static boolean focusOnMap() throws Exception {
         AtomicReference<Boolean> ok = new AtomicReference<>();

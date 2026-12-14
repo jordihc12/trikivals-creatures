@@ -24,6 +24,13 @@ public final class Settings {
     /** Grid toggles (View menu): on = drawn when zoomed in enough, off = never. */
     public boolean chunkGrid = true;
     public boolean regionGrid = true;
+    /** View > Tooltip: the chunk's regions near the cursor after a short pause (step 4). */
+    public boolean mapTooltip = true;
+    /** View > Labels: region names on the map (step 4 part 2). */
+    public boolean mapLabels = true;
+    /** Region names show from this zoom (%) up, the same for every name (Jordi 2026-12-14; Settings > General). */
+    public int labelsFromZoom = 100;
+    public static final int[] LABEL_ZOOMS = {25, 50, 100, 200, 400};
     /** Settings > Theme: "dark", "light", "high-contrast" or "custom". */
     public String theme = "dark";
     /** The custom theme: role name -> RGB. Empty = a copy of Dark. */
@@ -67,6 +74,11 @@ public final class Settings {
                     if (m.get("rightBarVisible") instanceof Boolean b) s.rightBarVisible = b;
                     if (m.get("chunkGrid") instanceof Boolean b) s.chunkGrid = b;
                     if (m.get("regionGrid") instanceof Boolean b) s.regionGrid = b;
+                    if (m.get("mapTooltip") instanceof Boolean b) s.mapTooltip = b;
+                    if (m.get("mapLabels") instanceof Boolean b) s.mapLabels = b;
+                    if (m.get("labelsFromZoom") instanceof Number n && java.util.Arrays.stream(LABEL_ZOOMS).anyMatch(z -> z == n.intValue())) {
+                        s.labelsFromZoom = n.intValue();
+                    }
                     if (Json.str(m.get("theme")) != null) s.theme = Json.str(m.get("theme"));
                     Map<String, Object> cc = Json.obj(m.get("customColours"));
                     if (cc != null) for (Map.Entry<String, Object> e : cc.entrySet()) {
@@ -99,6 +111,9 @@ public final class Settings {
         m.put("rightBarVisible", rightBarVisible);
         m.put("chunkGrid", chunkGrid);
         m.put("regionGrid", regionGrid);
+        m.put("mapTooltip", mapTooltip);
+        m.put("mapLabels", mapLabels);
+        m.put("labelsFromZoom", labelsFromZoom);
         m.put("theme", theme);
         Map<String, Object> cc = new LinkedHashMap<>();
         for (Map.Entry<String, Integer> e : customColours.entrySet()) cc.put(e.getKey(), colourText(e.getValue()));

@@ -31,6 +31,10 @@ public final class WorldModel {
     public final RegionCatalog catalog;
     public final CreatureCatalog creatures;
     public final History history = new History();
+    /** Goes up after every change (the map's label cache follows it). */
+    public int version;
+    /** Average terrain colour under an entry's chunks, for picking colours (set by the window; may be null). */
+    public Colours.Terrain terrain;
 
     /** Changed chunks per dimension id: chunk key -> new tags (only where they differ from the base). */
     private final Map<String, Map<Long, ChunkTags>> changes = new HashMap<>();
@@ -147,9 +151,17 @@ public final class WorldModel {
         final String dim;
         final Map<Long, ChunkTags> before = new LinkedHashMap<>();
         final Map<Long, ChunkTags> after = new LinkedHashMap<>();
+        /** The entry painted (not erased) by this stroke: checked for colour clashes when the stroke ends. */
+        public RegionCatalog.Entry painted;
+        /** Colour / pattern changes the stroke caused (step 4 part 2), undone with it. */
+        List<Colours.Change> colourChanges = List.of();
 
         public ChunkCommand(String dim) {
             this.dim = dim;
+        }
+
+        public List<Colours.Change> colourChanges() {
+            return colourChanges;
         }
 
         /** Applies a change now and records it (the first "before" of a chunk is kept). */
@@ -167,12 +179,14 @@ public final class WorldModel {
 
         @Override
         public void undo() {
+            for (Colours.Change c : colourChanges) Colours.apply(catalog, c, false);
             before.forEach((k, t) -> setTags(dim, k, t));
         }
 
         @Override
         public void redo() {
             after.forEach((k, t) -> setTags(dim, k, t));
+            for (Colours.Change c : colourChanges) Colours.apply(catalog, c, true);
         }
     }
 
@@ -305,6 +319,8 @@ public final class WorldModel {
     /** Records a finished chunk command (brush stroke) as one step. */
     public void push(ChunkCommand c) {
         if (c.isEmpty()) return;
+        taggedCache.clear();
+        if (c.painted != null) c.colourChanges = Colours.fixAfterPaint(this, c.painted, terrain);
         history.push(c);
         changed();
     }
@@ -327,6 +343,7 @@ public final class WorldModel {
 
     /** After any change: recount, save the library, tell the UI. */
     public void changed() {
+        version++;
         taggedCache.clear();
         recount();
         catalog.save();
@@ -345,6 +362,31 @@ public final class WorldModel {
         }
         for (Entry e : catalog.entries(Kind.REGION)) e.chunkCount = r.getOrDefault(e.id, 0);
         for (Entry e : catalog.entries(Kind.SUBREGION)) e.chunkCount = s.getOrDefault(e.id, 0);
+    }
+
+    /** Chunks per id of one kind in one dimension (changes included): the lists' "otra dim." tag. */
+    public Map<String, Integer> countsIn(String dim, Kind kind) {
+        Map<String, Integer> out = new HashMap<>();
+        if (dim == null) return out;
+        for (long key : tagged(dim)) {
+            ChunkTags t = tags(dim, key);
+            if (kind == Kind.REGION) {
+                if (t.region() != null) out.merge(t.region(), 1, Integer::sum);
+            } else {
+                for (String sub : t.subregions()) out.merge(sub, 1, Integer::sum);
+            }
+        }
+        return out;
+    }
+
+    /** Where an entry is painted: dimension id -> chunks (only dimensions where it's used), in the save's order. */
+    public Map<String, Integer> usage(Kind kind, String id) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (String dim : indexes.keySet()) {
+            int n = countsIn(dim, kind).getOrDefault(id, 0);
+            if (n > 0) out.put(dim, n);
+        }
+        return out;
     }
 
     /** Ids painted in the base world (for building the catalog before a model exists). */

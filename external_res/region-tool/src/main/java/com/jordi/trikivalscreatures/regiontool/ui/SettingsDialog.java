@@ -74,7 +74,7 @@ public final class SettingsDialog extends JDialog {
     // what's being edited
     private String language;
     private boolean chunkGrid, regionGrid;
-    private int opacity, textSize;
+    private int opacity, textSize, labelsZoom;
     private String theme;
     private Map<Theme.Role, Integer> custom;
     private final Map<Shortcuts.Action, KeyStroke> keys;
@@ -112,6 +112,7 @@ public final class SettingsDialog extends JDialog {
         regionGrid = settings.regionGrid;
         opacity = settings.regionOpacity;
         textSize = settings.textSize;
+        labelsZoom = settings.labelsFromZoom;
         theme = Theme.Preset.of(settings.theme) != null ? settings.theme : CUSTOM;
         custom = settings.customColours.isEmpty() ? Theme.colours(Theme.Preset.DARK) : Theme.fromNames(settings.customColours);
         savedTheme = theme;
@@ -310,6 +311,23 @@ public final class SettingsDialog extends JDialog {
         size.addActionListener(e -> textSize = (Integer) size.getSelectedItem());
         fixed(size, 100);
         f.row(Texts.t("settings.general.textSize"), size);
+
+        // region names on the map: one zoom for every name (step 4)
+        JComboBox<Integer> lz = new JComboBox<>();
+        lz.setName("labelsZoom");
+        for (int z : com.jordi.trikivalscreatures.regiontool.data.Settings.LABEL_ZOOMS) lz.addItem(z);
+        lz.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object v, int index, boolean sel, boolean focus) {
+                super.getListCellRendererComponent(list, v, index, sel, focus);
+                setText(v + " %");
+                return this;
+            }
+        });
+        lz.setSelectedItem(labelsZoom);
+        lz.addActionListener(e -> labelsZoom = (Integer) lz.getSelectedItem());
+        fixed(lz, 100);
+        f.row(Texts.t("settings.general.labelsZoom"), lz);
         return f.done();
     }
 
@@ -780,6 +798,7 @@ public final class SettingsDialog extends JDialog {
         settings.chunkGrid = chunkGrid;
         settings.regionGrid = regionGrid;
         settings.regionOpacity = opacity;
+        settings.labelsFromZoom = labelsZoom;
         settings.theme = theme;
         settings.customColours.clear();
         settings.customColours.putAll(Theme.toNames(custom));
