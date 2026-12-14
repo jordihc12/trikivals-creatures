@@ -10,7 +10,7 @@ plugins {
 }
 
 group = 'com.jordi.trikivalscreatures'
-version = '1.0.0' // first version for TrikiVals (2026-12-14)
+version = '1.2.0' // same as the mod version it goes with (mod 1.2.0, Jordi 2026-12-14)
 
 java {
 	sourceCompatibility = JavaVersion.VERSION_21

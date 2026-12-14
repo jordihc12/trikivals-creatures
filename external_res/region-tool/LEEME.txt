@@ -1,0 +1,59 @@
+TrikiVals Region Tool 1.2.0
+===========================
+
+Herramienta para el mod TrikiVals Creatures: pinta regiones y sub-regiones sobre los chunks
+de un mundo y decide qué criaturas aparecen en cada una (peso, tamaño de grupo y variantes).
+No hace falta instalar Java: va incluido.
+
+
+ANTES DE EMPEZAR
+----------------
+1. Abre el mundo una vez en Minecraft con el mod TrikiVals Creatures 1.2.0 o posterior. El mod
+   deja en el mundo el archivo que la herramienta necesita para conocer las criaturas.
+2. Cierra el mundo en Minecraft (o para el servidor). La herramienta no guarda mientras
+   Minecraft lo tiene abierto.
+3. La primera vez, mejor prueba con una COPIA del mundo.
+
+
+ABRIR
+-----
+- Haz doble clic en "TrikiVals Region Tool.exe".
+- En la ventana "Abre un mundo": elige un mundo reciente, arrastra la carpeta del mundo a la
+  zona punteada, o pulsa Examinar... (empieza en .minecraft\saves).
+
+
+LO BÁSICO
+---------
+- Mapa: rueda = zoom, botón central = mover el mapa.
+- Herramientas (arriba): Seleccionar (V), Pincel (B), Pintar Área (R).
+- Crea una región con "Crear Región" (abajo a la izquierda). Dale un nombre y, si quieres,
+  criaturas: peso (0 = no aparece), tamaño de grupo y variantes.
+- Haz clic en el nombre de una región y pinta en el mapa: clic izquierdo pinta, clic derecho borra.
+- Las sub-regiones van encima de las regiones (rayadas). Si un chunk tiene una sub-región con la
+  criatura, manda la sub-región.
+- Ctrl+Z deshace, Ctrl+Y rehace.
+- Clic en un chunk: a la derecha ves sus datos y "Aparece Aquí" (qué criaturas salen ahí).
+
+
+FILTRO (F)
+----------
+- Pestaña Regiones: marca regiones, sub-regiones o grupos para verlas en color; lo demás en gris.
+- Pestaña Criaturas: elige una criatura y el mapa te enseña dónde aparece (más oscuro = más
+  probable; "0" = bloqueada). Mayús+F quita el filtro.
+
+
+GUARDAR
+-------
+- Guardar (Ctrl+S): primero ves un resumen, luego se hace una copia de seguridad y se escribe
+  en el mundo.
+- Vuelve a abrir el mundo en Minecraft (o escribe /reload) para ver los cambios.
+- Las copias de seguridad están en Archivo > Copias de Seguridad (se guardan las 5 últimas de
+  cada mundo). Desde ahí puedes restaurar.
+
+
+AYUDA
+-----
+- F1: todos los atajos de teclado. Archivo > Ajustes: idioma, colores, atajos, tamaño del texto.
+- La guía completa te la pasa Jordi.
+
+Hecho por Jordi y TrikiVals.

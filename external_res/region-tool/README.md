@@ -170,12 +170,14 @@ its datapack and the creature file) are added to the library, and for those the 
 rows win.
 
 ## Packages for TrikiVals (Windows)
+The tool's version follows the mod it goes with: **Region Tool 1.2.0 needs TrikiVals Creatures 1.2.0** or newer (region
+spawning, the creature file the mod writes into the world). Older mod versions write no creature file.
 Both include their own small Java (only the modules the tool uses), so nothing else needs installing. Run on
 Windows, with the JDK 21 that runs Gradle (`jpackage` comes with it):
-- `.\gradlew.bat packageZip` -> `build\dist\TrikiVals-Region-Tool-1.0.0.zip`: the portable folder ("unzip and
+- `.\gradlew.bat packageZip` -> `build\dist\TrikiVals-Region-Tool-1.2.0.zip`: the portable folder ("unzip and
   double-click `TrikiVals Region Tool.exe`"), with `LEEME.txt` (the short Spanish guide) next to the .exe.
   About 35 MB.
-- `.\gradlew.bat packageInstaller` -> `build\dist\installer\TrikiVals Region Tool-1.0.0.msi`: installer with a
+- `.\gradlew.bat packageInstaller` -> `build\dist\installer\TrikiVals Region Tool-1.2.0.msi`: installer with a
   Start menu entry (group "TrikiVals"), a desktop shortcut, a choice of folder and an uninstaller. Needs the
   **WiX Toolset 3.x** on the PATH (https://github.com/wixtoolset/wix3/releases; open a new terminal after
   installing). A newer version's installer replaces the old one (fixed upgrade id). `LEEME.txt` is in the
