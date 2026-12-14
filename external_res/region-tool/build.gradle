@@ -3,12 +3,14 @@
 //   gradlew.bat run -Pworld="C:\...\saves\MyWorld"
 //   gradlew.bat jar                       -> build/libs/region-tool.jar (double-click or run-region-tool.bat)
 //   gradlew.bat checkFormats              -> reading/writing checks against test-world/ (see README)
+//   gradlew.bat packageZip                -> build/dist/TrikiVals-Region-Tool-<version>.zip (portable, Java included)
+//   gradlew.bat packageInstaller          -> build/dist/installer/*.msi (needs the WiX Toolset 3 on the PATH)
 plugins {
 	id 'java'
 }
 
 group = 'com.jordi.trikivalscreatures'
-version = '0.1.0'
+version = '1.0.0' // first version for TrikiVals (2026-12-14)
 
 java {
 	sourceCompatibility = JavaVersion.VERSION_21
@@ -94,4 +96,87 @@ tasks.register('uiCheck', JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = 'com.jordi.trikivalscreatures.regiontool.UiCheck'
 	args file('test-world').absolutePath, layout.buildDirectory.dir('ui-check').get().asFile.absolutePath
+}
+
+// ---- Windows packages for TrikiVals (step 6) ----
+// Both include their own Java (jpackage + jlink), so TrikiVals doesn't need Java installed. Run them on Windows with
+// the JDK 21 that runs Gradle (jpackage comes with it). The zip is the portable folder (unzip, double-click the .exe);
+// the installer adds a Start menu entry and an uninstaller, and needs the WiX Toolset 3.x (candle.exe / light.exe) on
+// the PATH: https://github.com/wixtoolset/wix3/releases
+def appName = 'TrikiVals Region Tool'
+def mainClassName = 'com.jordi.trikivalscreatures.regiontool.Main'
+def distDir = layout.buildDirectory.dir('dist').get().asFile
+def isWindows = System.getProperty('os.name').toLowerCase().contains('win')
+def jpackage = { ->
+    def exe = new File(System.getProperty('java.home'), 'bin/jpackage' + (isWindows ? '.exe' : ''))
+    if (!exe.exists()) throw new GradleException("jpackage not found in ${System.getProperty('java.home')}: run Gradle with a full JDK 21.")
+    exe.absolutePath
+}
+def commonArgs = { File dest ->
+    ['--name', appName, '--app-version', project.version.toString(), '--vendor', 'Jordi & TrikiVals',
+     '--description', 'Regions and creature spawns for TrikiVals Creatures worlds',
+     '--input', new File(distDir, 'input').absolutePath, '--main-jar', 'region-tool.jar', '--main-class', mainClassName,
+     '--java-options', '-Dfile.encoding=UTF-8', '--dest', dest.absolutePath,
+     // a small Java: only the modules the tool uses (jdeps: base, desktop, unsupported for JavaFX) + Spanish/English
+     '--add-modules', 'java.base,java.desktop,jdk.unsupported,java.logging,jdk.localedata',
+     '--jlink-options', '--strip-debug --no-man-pages --no-header-files --include-locales=en,es']
+}
+
+// only the tool's jar (JavaFX is inside it) and the user guide go into the package
+tasks.register('stagePackageInput', Copy) {
+    dependsOn 'jar'
+    from(layout.buildDirectory.file('libs/region-tool.jar'))
+    from('LEEME.txt')
+    into new File(distDir, 'input')
+    doFirst { delete new File(distDir, 'input') }
+}
+
+tasks.register('packageAppImage', Exec) {
+    group = 'distribution'
+    description = 'Builds the portable app folder (Java included) in build/dist/app/.'
+    dependsOn 'stagePackageInput'
+    def out = new File(distDir, 'app')
+    doFirst {
+        delete out
+        out.mkdirs()
+        executable jpackage()
+        args(['--type', 'app-image'] + commonArgs(out))
+    }
+}
+
+tasks.register('packageZip', Zip) {
+    group = 'distribution'
+    description = 'Zips the portable app folder: build/dist/TrikiVals-Region-Tool-<version>.zip.'
+    dependsOn 'packageAppImage'
+    archiveFileName = "TrikiVals-Region-Tool-${project.version}.zip"
+    destinationDirectory = distDir
+    from(new File(distDir, "app/${appName}")) { into appName }
+    from('LEEME.txt') { into appName } // the guide next to the .exe
+}
+
+tasks.register('packageInstaller', Exec) {
+    group = 'distribution'
+    description = 'Builds the Windows installer (.msi) in build/dist/installer/. Needs the WiX Toolset 3 on the PATH.'
+    dependsOn 'stagePackageInput'
+    def out = new File(distDir, 'installer')
+    doFirst {
+        if (!isWindows) throw new GradleException('The installer can only be built on Windows.')
+        def path = System.getenv('PATH') ?: ''
+        def wix = path.split(File.pathSeparator).any { new File(it, 'candle.exe').exists() && new File(it, 'light.exe').exists() }
+        if (!wix) throw new GradleException('The installer needs the WiX Toolset 3.x (candle.exe, light.exe) on the PATH. ' +
+                'Install it from https://github.com/wixtoolset/wix3/releases, open a new terminal and run this again. ' +
+                'The portable zip (gradlew.bat packageZip) doesn\'t need it.')
+        delete out
+        out.mkdirs()
+        executable jpackage()
+        // the same upgrade id for every version, so a newer installer replaces the old one
+        args(['--type', 'msi', '--win-menu', '--win-menu-group', 'TrikiVals', '--win-shortcut', '--win-dir-chooser',
+              '--win-upgrade-uuid', '6f1c2a4e-8d3b-4c55-9a2e-7b1d0e5f3c21'] + commonArgs(out))
+    }
+}
+
+tasks.register('packageAll') {
+    group = 'distribution'
+    description = 'Builds the portable zip and the installer.'
+    dependsOn 'packageZip', 'packageInstaller'
 }

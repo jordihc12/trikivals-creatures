@@ -169,6 +169,20 @@ group, colour, eye, creature rows, plus folded groups). When a world is opened, 
 its datapack and the creature file) are added to the library, and for those the world's names and creature
 rows win.
 
+## Packages for TrikiVals (Windows)
+Both include their own small Java (only the modules the tool uses), so nothing else needs installing. Run on
+Windows, with the JDK 21 that runs Gradle (`jpackage` comes with it):
+- `.\gradlew.bat packageZip` -> `build\dist\TrikiVals-Region-Tool-1.0.0.zip`: the portable folder ("unzip and
+  double-click `TrikiVals Region Tool.exe`"), with `LEEME.txt` (the short Spanish guide) next to the .exe.
+  About 35 MB.
+- `.\gradlew.bat packageInstaller` -> `build\dist\installer\TrikiVals Region Tool-1.0.0.msi`: installer with a
+  Start menu entry (group "TrikiVals"), a desktop shortcut, a choice of folder and an uninstaller. Needs the
+  **WiX Toolset 3.x** on the PATH (https://github.com/wixtoolset/wix3/releases; open a new terminal after
+  installing). A newer version's installer replaces the old one (fixed upgrade id). `LEEME.txt` is in the
+  install folder's `app\` subfolder.
+- `.\gradlew.bat packageAll`: both. The version comes from `build.gradle` (`version`), also shown in Help > About.
+- Icon: the default Java icon for now (to be decided with TrikiVals).
+
 ## Checks (for development)
 - `.\gradlew.bat checkFormats`: reads `test-world\` and checks the region data, NBT read/write, LZ4,
   rendering, JSON, and the editing model (ids from names, brush rules, undo/redo, create/edit/delete,
