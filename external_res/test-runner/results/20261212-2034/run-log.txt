@@ -1,0 +1,9 @@
+﻿[20:34:29] session 20261212-2034 -> C:\Users\jordi\Documents\Minecraft_Modding\trikivals-creatures\external_res\test-runner\results\20261212-2034
+[20:34:29] branch feature/custom-spawn, trikivals-creatures-1.1.1-1.21.11.jar sha256 F1207BD01F76...
+[20:34:29] launch: presets region (budget 1800 s)
+[20:34:44]   game exited without done.properties (crash?)
+[20:34:44] retrying once
+[20:34:44] launch: presets region (budget 1800 s)
+[20:34:55]   game exited without done.properties (crash?)
+[20:34:55] session FAILED twice
+[20:34:55] next: ask Claude to analyse test-runner\results\20261212-2034

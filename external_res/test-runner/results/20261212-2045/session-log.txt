@@ -1,0 +1,40 @@
+[20:45:40] session start 2026-12-12T20:45:40.348326600
+tag session=20261212-2045
+tag git_branch=feature/custom-spawn
+tag mod_jar=trikivals-creatures-1.1.1-1.21.11.jar
+tag mod_sha256=F1207BD01F767EB854D580E9E9EC7FCE0600DEC3939AA9461EB6BAC084B12ADC
+tag tests_sha256=960783663D29F4E2251F6BFFBFDB47E4CC9864F419D472F929482F0FDFE99547
+tag trikivals_version=1.1.1-1.21.11
+[20:45:40] presets [region]: 3 step(s)
+[20:45:40] step 1/3: region/gametests trikivals-creatures-test:region_tests_*
+[20:45:40] running 18 GameTests: trikivals-creatures-test:region_tests_*
+[20:45:40] RESULT pass G10-1 region_tests_g10_01_data_loaded (4 ms)
+[20:45:40] RESULT pass G10-4 region_tests_g10_04_fresh_chunk_has_no_data (166 ms)
+[20:45:40] RESULT pass G10-6 region_tests_g10_06_set_command (37 ms)
+[20:45:40] RESULT pass G10-7 region_tests_g10_07_resolved_values (0 ms)
+[20:45:40] RESULT pass G10-8 region_tests_g10_08_highest_subregion_wins (20 ms)
+[20:45:40] RESULT pass G10-9 region_tests_g10_09_weight_zero_blocks (22 ms)
+[20:45:40] RESULT pass G10-10 region_tests_g10_10_unknown_ids_refused (12 ms)
+[20:45:40] RESULT pass G10-11 region_tests_g10_11_add_twice_remove_missing (13 ms)
+[20:45:40] RESULT pass G10-12 region_tests_g10_12_clear (12 ms)
+[20:45:41] RESULT pass G10-14 region_tests_g10_14_other_dimensions (966 ms)
+[20:45:41] RESULT pass G10-15 region_tests_g10_15_spawn_list_only_in_tagged_chunks (63 ms)
+[20:45:41] RESULT pass G10-16 region_tests_g10_16_subregion_without_region (8 ms)
+[20:45:41] RESULT pass G10-19 region_tests_g10_19_natural_spawn_uses_entry_variants (40 ms)
+[20:45:41] RESULT pass G10-20 region_tests_g10_20_spawn_egg_uses_biome (13 ms)
+[20:45:41] RESULT pass G10-23 region_tests_g10_23_dracopez_natural_can_despawn (7 ms)
+[20:45:41] RESULT pass G10-24 region_tests_g10_24_dracopez_from_bucket_never_despawns (0 ms)
+[20:45:41] RESULT pass G10-25 region_tests_g10_25_dracopez_named_never_despawns (1 ms)
+[20:45:41] RESULT pass G10-26 region_tests_g10_26_dracopez_bred_can_despawn (1 ms)
+[20:45:41] step 2/3: region/g10_17_18_19 land spawning
+[20:46:46] RESULT pass G10-17 g10_17 no spawns outside tagged chunks (0 ms)
+[20:46:46] RESULT pass G10-18 g10_18 spawns in tagged chunks (0 ms) - 7 Pejelagarto(s) spawned in the 16 tagged chunks in 24000 ticks
+[20:46:46] RESULT pass G10-19 g10_19 natural variants from the entry (0 ms) - variants of the ones still alive: {SAND=7}
+[20:46:50] step 3/3: region/g10_21_23_24_25 water spawning and despawn
+[20:46:50] screenshot g10_18_land_spawning: Saved screenshot as g10_18_land_spawning.png
+[20:47:07] RESULT pass G10-21 g10_21 DracoPez spawn in tagged water only (0 ms) - 75 spawned in the tagged part of the pool, 0 in the untagged part
+[20:47:11] screenshot g10_21_water_spawning: Saved screenshot as g10_21_water_spawning.png
+[20:47:14] RESULT pass G10-23 g10_23 plain DracoPez despawns far away (0 ms)
+[20:47:14] RESULT pass G10-24 g10_24 bucket DracoPez stays (0 ms)
+[20:47:14] RESULT pass G10-25 g10_25 named DracoPez stays (0 ms)
+[20:47:14] session ok: 25 passed, 0 failed, 0 skipped

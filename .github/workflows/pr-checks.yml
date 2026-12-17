@@ -1,0 +1,39 @@
+name: PR checks
+
+# Runs on every pull request into main. "Version check" is a required check in the main ruleset.
+
+on:
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the version
+        env:
+          BASE: origin/${{ github.base_ref }}
+          BRANCH: ${{ github.head_ref }}
+        run: python3 .github/scripts/release_tools.py version-check "$BASE" "$BRANCH"
+
+  changelog:
+    name: Changelog check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the changelogs (warnings only)
+        env:
+          BASE: origin/${{ github.base_ref }}
+          BRANCH: ${{ github.head_ref }}
+        run: python3 .github/scripts/release_tools.py changelog-check "$BASE" "$BRANCH"
