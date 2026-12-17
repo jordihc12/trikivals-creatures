@@ -1,6 +1,0 @@
-﻿session=20261212-2034
-presets=region
-git_branch=feature/custom-spawn
-mod_jar=C:\Users\jordi\Documents\Minecraft_Modding\trikivals-creatures\trikivals-creatures\build\libs\trikivals-creatures-1.1.1-1.21.11.jar modified=2026-12-12T18:44:53 sha256=F1207BD01F767EB854D580E9E9EC7FCE0600DEC3939AA9461EB6BAC084B12ADC
-tests_jar=C:\Users\jordi\Documents\Minecraft_Modding\trikivals-creatures\trikivals-creatures\build\libs\tvc-tests.jar modified=2026-12-12T20:34:28 sha256=4E630685FA2699EAAAC3E1BDF4514CE24ED99C1A9CFEADA67AA8E1C02C9BDE8C
-prism=C:\Users\jordi\Desktop\MINECRAFT\PrismLauncher-Windows-MinGW-w64-Portable-12.0.0\prismlauncher.exe instance=C:\Users\jordi\Desktop\MINECRAFT\PrismLauncher-Windows-MinGW-w64-Portable-12.0.0\instances\tvc-test

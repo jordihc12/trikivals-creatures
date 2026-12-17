@@ -1,9 +1,0 @@
-preset,kind,check,guide_step,result,millis,message
-region,gametest,trikivals-creatures-test:region_tests_*,,skip,0,no GameTest matches (is tvc-tests.jar in mods? was fabric-api.gametest set?)
-region,scene,g10_17 no spawns outside tagged chunks,G10-17,pass,0,
-region,scene,g10_18 spawns in tagged chunks,G10-18,pass,0,5 Pejelagarto(s) spawned in the 16 tagged chunks in 24000 ticks
-region,scene,g10_19 natural variants from the entry,G10-19,pass,0,variants of the ones still alive: {SAND=5}
-region,scene,g10_21 DracoPez spawn in tagged water only,G10-21,pass,0,"74 spawned in the tagged part of the pool, 0 in the untagged part"
-region,scene,g10_23 plain DracoPez despawns far away,G10-23,pass,0,
-region,scene,g10_24 bucket DracoPez stays,G10-24,pass,0,
-region,scene,g10_25 named DracoPez stays,G10-25,pass,0,
