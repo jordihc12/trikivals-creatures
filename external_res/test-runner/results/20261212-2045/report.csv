@@ -1,0 +1,26 @@
+preset,kind,check,guide_step,result,millis,message
+region,gametest,region_tests_g10_01_data_loaded,G10-1,pass,4,
+region,gametest,region_tests_g10_04_fresh_chunk_has_no_data,G10-4,pass,166,
+region,gametest,region_tests_g10_06_set_command,G10-6,pass,37,
+region,gametest,region_tests_g10_07_resolved_values,G10-7,pass,0,
+region,gametest,region_tests_g10_08_highest_subregion_wins,G10-8,pass,20,
+region,gametest,region_tests_g10_09_weight_zero_blocks,G10-9,pass,22,
+region,gametest,region_tests_g10_10_unknown_ids_refused,G10-10,pass,12,
+region,gametest,region_tests_g10_11_add_twice_remove_missing,G10-11,pass,13,
+region,gametest,region_tests_g10_12_clear,G10-12,pass,12,
+region,gametest,region_tests_g10_14_other_dimensions,G10-14,pass,966,
+region,gametest,region_tests_g10_15_spawn_list_only_in_tagged_chunks,G10-15,pass,63,
+region,gametest,region_tests_g10_16_subregion_without_region,G10-16,pass,8,
+region,gametest,region_tests_g10_19_natural_spawn_uses_entry_variants,G10-19,pass,40,
+region,gametest,region_tests_g10_20_spawn_egg_uses_biome,G10-20,pass,13,
+region,gametest,region_tests_g10_23_dracopez_natural_can_despawn,G10-23,pass,7,
+region,gametest,region_tests_g10_24_dracopez_from_bucket_never_despawns,G10-24,pass,0,
+region,gametest,region_tests_g10_25_dracopez_named_never_despawns,G10-25,pass,1,
+region,gametest,region_tests_g10_26_dracopez_bred_can_despawn,G10-26,pass,1,
+region,scene,g10_17 no spawns outside tagged chunks,G10-17,pass,0,
+region,scene,g10_18 spawns in tagged chunks,G10-18,pass,0,7 Pejelagarto(s) spawned in the 16 tagged chunks in 24000 ticks
+region,scene,g10_19 natural variants from the entry,G10-19,pass,0,variants of the ones still alive: {SAND=7}
+region,scene,g10_21 DracoPez spawn in tagged water only,G10-21,pass,0,"75 spawned in the tagged part of the pool, 0 in the untagged part"
+region,scene,g10_23 plain DracoPez despawns far away,G10-23,pass,0,
+region,scene,g10_24 bucket DracoPez stays,G10-24,pass,0,
+region,scene,g10_25 named DracoPez stays,G10-25,pass,0,
