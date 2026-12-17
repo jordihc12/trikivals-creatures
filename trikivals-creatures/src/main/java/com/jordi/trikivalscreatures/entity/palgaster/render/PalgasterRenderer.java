@@ -22,7 +22,8 @@ import net.minecraft.util.math.RotationAxis;
 import org.joml.Quaternionf;
 
 /**
- * Draws the Palgaster mesh (exported from the Palgaster .bbmodel with bbmodel_to_mesh.py) directly with its bones and animations.
+ * Draws the Palgaster mesh (exported from Palgaster.bbmodel with bbmodel_to_mesh.py) directly with its bones
+ * and animations.
  * The mesh is loaded once and shared, so many Palgasters only cost the vertex upload each frame.
  * Works for any creature that provides the {@link PalgasterLook} (coat, saddle, animation), whatever its base.
  */
@@ -72,10 +73,11 @@ public class PalgasterRenderer<T extends LivingEntity & PalgasterLook> extends E
         // Animated bone transforms (rotation in degrees + position offset, Blockbench pixels),
         // blended from the previous animation for a few ticks after a change
         float[] pose = new float[boneCount * 6];
-        if (state.blend < 1.0f) {
-            samplePose(mesh, state.previousAnimation, state.previousTime, 1.0f - state.blend, pose);
+        float blend = mesh.anims.containsKey(state.previousAnimation) ? state.blend : 1.0f;
+        if (blend < 1.0f) {
+            samplePose(mesh, state.previousAnimation, state.previousTime, 1.0f - blend, pose);
         }
-        samplePose(mesh, state.animation, state.animationTime, state.blend < 1.0f ? state.blend : 1.0f, pose);
+        samplePose(mesh, state.animation, state.animationTime, blend, pose);
         boolean animatedDeath = mesh.anims.containsKey("death");
 
         int light = state.light;
