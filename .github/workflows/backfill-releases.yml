@@ -1,0 +1,49 @@
+name: Publish old releases (one time)
+
+# Started by hand from the Actions tab, on main. For every jar in releases/ it finds the commit where
+# that version was set in gradle.properties, tags it (v + version) and publishes a GitHub release with
+# the jar. Versions that already have a tag are skipped, so running it twice is safe.
+# Once the releases exist, the releases/ folder can be deleted.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish the jars in releases/
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          jars=(releases/trikivals-creatures-*.jar)
+          if [ ${#jars[@]} -eq 0 ]; then
+            echo "No jars in releases/: nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "## Old releases" >> "$GITHUB_STEP_SUMMARY"
+          for jar in $(printf '%s\n' "${jars[@]}" | sort -V); do
+            v="$(basename "$jar" .jar)"; v="${v#trikivals-creatures-}"
+            if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
+              echo "- v$v: tag already exists, skipped" | tee -a "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            commit="$(git log --format=%H --reverse -S"mod_version=$v" HEAD | head -n 1)"
+            if [ -z "$commit" ]; then
+              echo "::warning::No commit sets mod_version=$v; v$v skipped."
+              echo "- v$v: no commit sets mod_version=$v, skipped" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            python3 .github/scripts/release_tools.py notes "$v" > notes.md
+            gh release create "v$v" "$jar" --target "$commit" \
+              --title "TrikiVals Creatures $v" --notes-file notes.md --latest=false
+            echo "- v$v: released at ${commit:0:7} ($(git log -1 --format=%cs "$commit"))" | tee -a "$GITHUB_STEP_SUMMARY"
+          done

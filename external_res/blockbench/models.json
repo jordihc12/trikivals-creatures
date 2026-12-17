@@ -1,0 +1,56 @@
+{
+  "_readme": [
+    "Every .bbmodel in external_res/blockbench must be listed here. check_models.py reads this file.",
+    "Entity model: Name.bbmodel -> trikivals-creatures/src/main/java/com/jordi/trikivalscreatures/entity/<name>/render/<Name>Model.java",
+    "  type: entity, java: the model class, budget: group (fish, herds, small animals) or single (mounts, rare or big creatures).",
+    "Block model: type: block, outputs: the block JSON files it writes; cubes = which cubes go into that file (default all), key = texture key (default all).",
+    "accept: values approved as intended, so their warning stops. faces / texture: approved up to that number; format: that format is fine. note: why.",
+    "pending: true = the model is planned but not ready yet; it is not checked.",
+    "Paths are relative to the repo root."
+  ],
+  "budgets": {
+    "group": 300,
+    "single": 1000
+  },
+  "max_texture_size": 128,
+  "models": {
+    "DracoPez.bbmodel": {
+      "type": "entity",
+      "java": "trikivals-creatures/src/main/java/com/jordi/trikivalscreatures/entity/dracopez/render/DracoPezModel.java",
+      "budget": "group"
+    },
+    "pejelagarto.bbmodel": {
+      "type": "entity",
+      "java": "trikivals-creatures/src/main/java/com/jordi/trikivalscreatures/entity/pejelagarto/render/PejelagartoModel.java",
+      "budget": "group"
+    },
+    "pejelagarto_egg_block.bbmodel": {
+      "type": "block",
+      "outputs": [
+        {
+          "json": "trikivals-creatures/src/main/resources/assets/trikivals-creatures/models/block/template_pejelagarto_egg.json",
+          "cubes": ["Egg_1"]
+        },
+        {
+          "json": "trikivals-creatures/src/main/resources/assets/trikivals-creatures/models/block/template_two_pejelagarto_egg.json",
+          "cubes": ["Egg_1", "Egg_2"]
+        },
+        {
+          "json": "trikivals-creatures/src/main/resources/assets/trikivals-creatures/models/block/template_three_pejelagarto_egg.json",
+          "cubes": ["Egg_1", "Egg_2", "Egg_3"]
+        },
+        {
+          "json": "trikivals-creatures/src/main/resources/assets/trikivals-creatures/models/block/template_four_pejelagarto_egg.json",
+          "cubes": ["Egg_1", "Egg_2", "Egg_3", "Egg_4"]
+        }
+      ]
+    },
+    "Palgaster.bbmodel": {
+      "type": "entity",
+      "java": "trikivals-creatures/src/main/java/com/jordi/trikivalscreatures/entity/palgaster/render/PalgasterModel.java",
+      "budget": "single",
+      "pending": true,
+      "note": "Box model redo in progress; the game uses the custom mesh (PalgasterMesh) until then."
+    }
+  }
+}

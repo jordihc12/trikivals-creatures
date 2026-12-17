@@ -34,3 +34,7 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+
+# claude code (local files; .claude/settings.json and .claude/hooks are shared)
+.claude/bin/
+.claude/settings.local.json
