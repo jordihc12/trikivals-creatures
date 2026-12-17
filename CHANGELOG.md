@@ -11,6 +11,8 @@ New work goes under *Unreleased* when it's merged into `main`; a release moves i
 
 ## [Unreleased]
 
+## [2.0.0-1.21.11] - 2026-12-17
+
 ### Added
 - Trait system: every creature is built from reusable traits (behaviour pieces), so new creatures share tested code.
 - Breeding: DracoPez breed with glow berries; babies mix their parents' size and fin colour. Tamed Pejelagartos breed with rabbit.

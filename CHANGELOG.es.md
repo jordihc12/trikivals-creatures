@@ -11,6 +11,8 @@ Lo nuevo se apunta en *Unreleased* (sin publicar) al fusionarlo en `main`; al pu
 
 ## [Unreleased]
 
+## [2.0.0-1.21.11] - 2026-12-17
+
 ### Añadido
 - Sistema de traits: cada criatura se construye con traits reutilizables (piezas de comportamiento), así las criaturas nuevas comparten código ya probado.
 - Cría: los DracoPez se reproducen con bayas luminosas; las crías mezclan el tamaño y el color de aletas de sus padres. Los Pejelagartos domesticados se reproducen con conejo.
