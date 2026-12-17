@@ -38,3 +38,9 @@ replay_*.log
 # claude code (local files; .claude/settings.json and .claude/hooks are shared)
 .claude/bin/
 .claude/settings.local.json
+
+# local files that must never be committed
+# (test worlds, test results and extra game run folders)
+external_res/region-tool/test-world/
+external_res/test-runner/results/
+trikivals-creatures/run*/
