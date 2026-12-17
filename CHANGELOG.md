@@ -11,6 +11,14 @@ New work goes under *Unreleased* when it's merged into `main`; a release moves i
 
 ## [Unreleased]
 
+### Changed
+- Palgaster: new blocky model with 19 animations (walk, trot, run, gallop, swim, jumps, rearing, calling, pecking, grazing, lying down to rest, hurt and death) and new coat and saddle textures; much lighter to draw (from about 17,500 to under 1,000 faces).
+
+### Development
+- `bbmodel_to_mesh.py` exports a `.bbmodel` (cubes, groups, animations and textures) to the mesh files drawn by the Palgaster renderer.
+
+## [2.0.0-1.21.11] - 2026-12-17
+
 ### Added
 - Trait system: every creature is built from reusable traits (behaviour pieces), so new creatures share tested code.
 - Breeding: DracoPez breed with glow berries; babies mix their parents' size and fin colour. Tamed Pejelagartos breed with rabbit.
@@ -19,12 +27,10 @@ New work goes under *Unreleased* when it's merged into `main`; a release moves i
 
 ### Changed
 - DracoPez: much lighter to draw (from about 1,200 to under 300 faces per fish), so large schools no longer drop the frame rate.
-- Palgaster: new blocky model with 19 animations (walk, trot, run, gallop, swim, jumps, rearing, calling, pecking, grazing, lying down to rest, hurt and death) and new coat and saddle textures; much lighter to draw (from about 17,500 to under 1,000 faces).
 
 ### Development
 - Blockbench model check (`external_res/blockbench/scripts/check_models.py`): Java models and block JSON are generated from the `.bbmodel` files and checked on every commit and push.
 - Development workflow: `main` only changes through pull requests, releases are tagged and published automatically.
-- `bbmodel_to_mesh.py` exports a `.bbmodel` (cubes, groups, animations and textures) to the mesh files drawn by the Palgaster renderer.
 
 ## [1.1.1-1.21.11]
 

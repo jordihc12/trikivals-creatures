@@ -9,7 +9,7 @@ Conjunto de mods y herramientas de utilidad para el Survival de TrikiVals_
 - Java: 21 (o superior)
 
 ## MODS
-### TrikiVals Creatures - v1.1.1
+### TrikiVals Creatures - v2.0.0
 Mod de criaturas con comportamientos y apariciones propios, construidas con un sistema de *Traits* (piezas de comportamiento reutilizables).
 
 | Criatura | Descripción |
