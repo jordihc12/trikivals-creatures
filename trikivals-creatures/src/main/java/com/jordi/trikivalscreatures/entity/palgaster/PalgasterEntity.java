@@ -57,7 +57,8 @@ public class PalgasterEntity extends ModAnimalCreature implements PalgasterLook 
         return builder
                 // A bit taller than the player
                 .dimensions(1.3f, 1.9f)
-                .configureType(type -> type.passengerAttachments(1.62f).maxTrackingRange(10))
+                // Rider sits on the saddle seat (top of the seat at 23.25 px in the .bbmodel)
+                .configureType(type -> type.passengerAttachments(1.45f).maxTrackingRange(10))
                 .attributes(() -> AnimalEntity.createAnimalAttributes()
                         .add(EntityAttributes.MAX_HEALTH, 34.0)
                         .add(EntityAttributes.MOVEMENT_SPEED, 0.26)

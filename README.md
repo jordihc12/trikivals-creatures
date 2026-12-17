@@ -21,8 +21,9 @@ Mod de criaturas con comportamientos y apariciones propios, construidas con un s
 ## EXTERNAL_RES
 Recursos de trabajo que no van dentro del mod:
 
-- **blockbench/**: modelos de Blockbench (`DracoPez.bbmodel`, `pejelagarto.bbmodel`, `pejelagartoalbino.bbmodel`, `pejelagarto_egg_block.bbmodel`). Los sonidos de las criaturas están en los recursos del mod.
-  - **scripts/**: `bbmodel_to_java.py` exporta un `.bbmodel` a la clase Java del modelo; `group_rotations.py` pasa las rotaciones de los cubos a grupos para que el modelo sea más ligero.
+- **blockbench/**: modelos de Blockbench (`DracoPez.bbmodel`, `Palgaster.bbmodel`, `pejelagarto.bbmodel`, `pejelagartoalbino.bbmodel`, `pejelagarto_egg_block.bbmodel`). Los sonidos de las criaturas están en los recursos del mod.
+  - **scripts/**: `bbmodel_to_java.py` exporta un `.bbmodel` a la clase Java del modelo; `group_rotations.py` pasa las rotaciones de los cubos a grupos para que el modelo sea más ligero; `bbmodel_to_mesh.py` exporta un `.bbmodel` (cubos, grupos, animaciones y texturas) a los ficheros `.mesh`/`.anim` que dibuja el renderizador del Palgaster:
+    `python bbmodel_to_mesh.py Palgaster.bbmodel <assets>/models/entity palgaster --textures <assets>/textures/entity/palgaster --coat-prefix criatura_skin_ --saddle criatura_montura.png`
 - **benchmark-server/**: herramientas para medir el rendimiento del mod.
   - **bench-mod/**: mod cliente de Fabric (*tvc-bench*) que prepara los escenarios y mide los tiempos de cada frame.
   - **client/**: script de PowerShell que lanza las pruebas en el cliente sin intervención (ver su `README.md`).

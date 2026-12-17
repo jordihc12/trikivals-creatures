@@ -14,7 +14,8 @@ import java.util.Map;
 
 /**
  * Palgaster geometry and animations, loaded once and shared by every Palgaster.
- * Files (exported from Palgaster.bbmodel): models/entity/palgaster.mesh and palgaster.anim.
+ * Files (exported from external_res/blockbench/Palgaster.bbmodel with bbmodel_to_mesh.py):
+ * models/entity/palgaster.mesh and palgaster.anim.
  * Coordinates are Blockbench pixels (y up, front = -Z).
  */
 public final class PalgasterMesh {
@@ -31,7 +32,7 @@ public final class PalgasterMesh {
         public final String name;
         public final int bone;
         public final boolean saddle;
-        /** per triangle vertex: x, y, z, u, v, nx, ny, nz */
+        /** Quads: 4 vertices of x, y, z, u, v, nx, ny, nz each (32 floats per face). */
         public final float[] data;
         Part(String name, int bone, boolean saddle, float[] data) {
             this.name = name; this.bone = bone; this.saddle = saddle; this.data = data;
@@ -63,20 +64,20 @@ public final class PalgasterMesh {
             } catch (IOException e) {
                 TrikiValsCreatures.LOGGER.error("Could not load the Palgaster model", e);
             }
-            // Every triangle is sent as one face (a quad with a repeated vertex), every frame, for every
-            // Palgaster on screen: 17,532 triangles cost ~0.9 ms per Palgaster (benchmark 2026-12-04).
-            RenderBudget.check("Palgaster mesh", instance.triangleCount(), RenderBudget.SINGLE_MOB_FACES);
+            // Every face is sent every frame, for every Palgaster on screen. The cube model (2026-12-17) is
+            // 978 faces with the saddle; the old 17,532-triangle mesh cost ~0.9 ms per Palgaster (2026-12-04).
+            RenderBudget.check("Palgaster mesh", instance.faceCount(), RenderBudget.SINGLE_MOB_FACES);
         }
         return instance;
     }
 
-    /** Triangles drawn per frame with every part shown (saddle included). */
-    public int triangleCount() {
-        int triangles = 0;
+    /** Faces drawn per frame with every part shown (saddle included). */
+    public int faceCount() {
+        int faces = 0;
         for (Part part : this.parts) {
-            triangles += part.data.length / 24;
+            faces += part.data.length / 32;
         }
-        return triangles;
+        return faces;
     }
 
     private static DataInputStream open(String file) throws IOException {
@@ -91,7 +92,7 @@ public final class PalgasterMesh {
         Map<String, Integer> boneIndex = new HashMap<>();
         try (DataInputStream in = open("palgaster.mesh")) {
             in.readInt(); // magic
-            in.readInt(); // version
+            int version = in.readInt(); // 1 = triangles, 2 = quads (cube models)
             int boneCount = in.readInt();
             for (int i = 0; i < boneCount; i++) {
                 String name = in.readUTF();
@@ -105,10 +106,20 @@ public final class PalgasterMesh {
                 String name = in.readUTF();
                 String bone = in.readUTF();
                 boolean saddle = in.readByte() == 1;
-                int tris = in.readInt();
-                float[] data = new float[tris * 3 * 8];
-                for (int k = 0; k < data.length; k++) {
-                    data[k] = in.readFloat();
+                int count = in.readInt();
+                float[] data = new float[count * 32];
+                if (version >= 2) {
+                    for (int k = 0; k < data.length; k++) {
+                        data[k] = in.readFloat();
+                    }
+                } else {
+                    // Triangles become quads with the last vertex repeated
+                    for (int t = 0; t < count; t++) {
+                        for (int k = 0; k < 24; k++) {
+                            data[t * 32 + k] = in.readFloat();
+                        }
+                        System.arraycopy(data, t * 32 + 16, data, t * 32 + 24, 8);
+                    }
                 }
                 parts.add(new Part(name, boneIndex.getOrDefault(bone, 1), saddle, data));
             }

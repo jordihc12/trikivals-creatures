@@ -11,4 +11,7 @@ public class PalgasterRenderState extends EntityRenderState {
     public String animation = "idle";
     public float animationTime;
     public float deathTime;
+    public String previousAnimation = "";
+    public float previousTime;
+    public float blend = 1.0f;
 }

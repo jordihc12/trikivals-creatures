@@ -55,7 +55,7 @@ public class StorageTestEntity extends ModAnimalCreature implements PalgasterLoo
             CreatureDefinition.<StorageTestEntity>builder("storage_test", StorageTestEntity::new, SpawnGroup.CREATURE)
                     // Same size and stats as the Palgaster
                     .dimensions(1.3f, 1.9f)
-                    .configureType(type -> type.passengerAttachments(1.62f).maxTrackingRange(10))
+                    .configureType(type -> type.passengerAttachments(1.45f).maxTrackingRange(10))
                     .attributes(() -> AnimalEntity.createAnimalAttributes()
                             .add(EntityAttributes.MAX_HEALTH, 34.0)
                             .add(EntityAttributes.MOVEMENT_SPEED, 0.26)

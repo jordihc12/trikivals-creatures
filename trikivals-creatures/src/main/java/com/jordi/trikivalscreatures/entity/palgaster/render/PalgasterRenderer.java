@@ -22,7 +22,7 @@ import net.minecraft.util.math.RotationAxis;
 import org.joml.Quaternionf;
 
 /**
- * Draws the Palgaster mesh (exported from Palgaster.bbmodel) directly with its bones and animations.
+ * Draws the Palgaster mesh (exported from the Palgaster .bbmodel with bbmodel_to_mesh.py) directly with its bones and animations.
  * The mesh is loaded once and shared, so many Palgasters only cost the vertex upload each frame.
  * Works for any creature that provides the {@link PalgasterLook} (coat, saddle, animation), whatever its base.
  */
@@ -54,6 +54,9 @@ public class PalgasterRenderer<T extends LivingEntity & PalgasterLook> extends E
         state.hurt = entity.hurtTime > 0 || entity.deathTime > 0;
         state.animation = entity.getPalgasterAnimator().animation();
         state.animationTime = entity.getPalgasterAnimator().animationTime(entity, tickDelta);
+        state.previousAnimation = entity.getPalgasterAnimator().previousAnimation();
+        state.previousTime = entity.getPalgasterAnimator().previousTime();
+        state.blend = entity.getPalgasterAnimator().blend(entity, tickDelta);
         state.deathTime = entity.deathTime > 0 ? entity.deathTime + tickDelta : 0f;
     }
 
@@ -66,23 +69,14 @@ public class PalgasterRenderer<T extends LivingEntity & PalgasterLook> extends E
             return;
         }
 
-        // Animated bone transforms (rotation in degrees + position offset, Blockbench pixels)
+        // Animated bone transforms (rotation in degrees + position offset, Blockbench pixels),
+        // blended from the previous animation for a few ticks after a change
         float[] pose = new float[boneCount * 6];
-        PalgasterMesh.Anim anim = mesh.anims.get(state.animation);
-        if (anim != null) {
-            float t = anim.loop ? state.animationTime % anim.length : Math.min(state.animationTime, anim.length);
-            float x = t / anim.length * (anim.samples - 1);
-            int i0 = MathHelper.clamp((int) Math.floor(x), 0, anim.samples - 1);
-            int i1 = Math.min(i0 + 1, anim.samples - 1);
-            float f = x - i0;
-            for (int b = 0; b < boneCount; b++) {
-                float[] track = anim.tracks[b];
-                if (track == null) continue;
-                for (int c = 0; c < 6; c++) {
-                    pose[b * 6 + c] = MathHelper.lerp(f, track[i0 * 6 + c], track[i1 * 6 + c]);
-                }
-            }
+        if (state.blend < 1.0f) {
+            samplePose(mesh, state.previousAnimation, state.previousTime, 1.0f - state.blend, pose);
         }
+        samplePose(mesh, state.animation, state.animationTime, state.blend < 1.0f ? state.blend : 1.0f, pose);
+        boolean animatedDeath = mesh.anims.containsKey("death");
 
         int light = state.light;
         int overlay = OverlayTexture.getUv(0.0f, state.hurt);
@@ -91,7 +85,7 @@ public class PalgasterRenderer<T extends LivingEntity & PalgasterLook> extends E
 
         matrices.push();
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0f - state.bodyYaw));
-        if (state.deathTime > 0) {
+        if (state.deathTime > 0 && !animatedDeath) {
             // Fall on its side like vanilla mobs
             float d = Math.min(1.0f, MathHelper.sqrt((state.deathTime - 1.0f) / 20.0f * 1.6f));
             matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(d * 90.0f));
@@ -130,13 +124,33 @@ public class PalgasterRenderer<T extends LivingEntity & PalgasterLook> extends E
         super.render(state, matrices, queue, cameraState);
     }
 
-    /** The entity layers use quads, so every triangle is sent as a quad with its last vertex repeated. */
+    /** Every face is a quad (triangles of older meshes were stored with their last vertex repeated). */
     private static void emitTriangles(MatrixStack.Entry entry, VertexConsumer consumer, float[] d, int light, int overlay) {
-        for (int i = 0; i < d.length; i += 24) {
+        for (int i = 0; i < d.length; i += 32) {
             vertex(entry, consumer, d, i, light, overlay);
             vertex(entry, consumer, d, i + 8, light, overlay);
             vertex(entry, consumer, d, i + 16, light, overlay);
-            vertex(entry, consumer, d, i + 16, light, overlay);
+            vertex(entry, consumer, d, i + 24, light, overlay);
+        }
+    }
+
+    /** Adds {@code weight} times the pose of {@code name} at {@code time} seconds to {@code pose}. */
+    private static void samplePose(PalgasterMesh mesh, String name, float time, float weight, float[] pose) {
+        PalgasterMesh.Anim anim = mesh.anims.get(name);
+        if (anim == null || weight <= 0.0f) {
+            return;
+        }
+        float t = anim.loop ? time % anim.length : Math.min(time, anim.length);
+        float x = t / anim.length * (anim.samples - 1);
+        int i0 = MathHelper.clamp((int) Math.floor(x), 0, anim.samples - 1);
+        int i1 = Math.min(i0 + 1, anim.samples - 1);
+        float f = x - i0;
+        for (int b = 0; b < anim.tracks.length; b++) {
+            float[] track = anim.tracks[b];
+            if (track == null) continue;
+            for (int c = 0; c < 6; c++) {
+                pose[b * 6 + c] += weight * MathHelper.lerp(f, track[i0 * 6 + c], track[i1 * 6 + c]);
+            }
         }
     }
 
