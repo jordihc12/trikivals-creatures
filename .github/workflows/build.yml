@@ -2,9 +2,7 @@ name: Build mod
 
 on:
   push:
-    branches: [ "feature/**", "fix/**", "release/**", "main" ]
-  pull_request:
-    branches: [ "main" ]
+    branches: [ "feature/**", "fix/**", "release/**" ]
   workflow_dispatch:
 
 permissions:
