@@ -1,0 +1,63 @@
+name: Fix Blockbench models
+
+# Started by hand from the Actions tab ("Run workflow"), on the branch to fix.
+# Fixes only the errors check_models.py can fix, and only if the answer is yes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Fix the fixable model errors and commit the result to this branch? Type yes to go ahead."
+        required: true
+        default: "no"
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the answer
+        env:
+          ANSWER: ${{ inputs.confirm }}
+        run: |
+          a="$(printf '%s' "$ANSWER" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            echo "main only changes through pull requests: run this on the feature branch." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          case "$a" in
+            yes|y|si|sí|s) echo "Answer: $ANSWER. Fixing." ;;
+            *) echo "Answer was '$ANSWER': nothing fixed."; echo "Answer was **$ANSWER**: nothing fixed." >> "$GITHUB_STEP_SUMMARY"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fix models
+        run: |
+          set +e
+          python external_res/blockbench/scripts/check_models.py --fix --markdown > models-report.md
+          echo "status=$?" >> "$GITHUB_ENV"
+          cat models-report.md >> "$GITHUB_STEP_SUMMARY"
+          cat models-report.md
+
+      - name: Commit the fixes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git add -A external_res/blockbench trikivals-creatures/src
+          if git diff --cached --quiet; then
+            echo "Nothing to commit." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -q -m "Fix Blockbench models (check_models.py --fix)"
+          git push -q origin "HEAD:${GITHUB_REF_NAME}"
+          echo "Committed the fixes to **${GITHUB_REF_NAME}**: pull them and test the models in game before going on." >> "$GITHUB_STEP_SUMMARY"
+          # A push made with GITHUB_TOKEN doesn't start other workflows: start the build by hand.
+          gh workflow run build.yml --ref "${GITHUB_REF_NAME}" || echo "Could not start the build; run it from the Actions tab."

@@ -1,0 +1,71 @@
+name: Release
+
+# After a release pull request (or a fix pull request that raises the patch version) is merged into main: tag vX.Y.Z-<mc> and publish a GitHub release
+# with the jar and the changelog section (English + Spanish).
+# Only runs the release when this push changed mod_version, both changelogs have a section for the
+# new version, and the tag doesn't exist yet. Any other push to main does nothing here.
+
+on:
+  push:
+    branches: [ "main" ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Is this a release?
+        id: v
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          now="$(python3 .github/scripts/release_tools.py version)"
+          before="$(python3 .github/scripts/release_tools.py version "$BEFORE" 2>/dev/null || true)"
+          echo "version=$now" >> "$GITHUB_OUTPUT"
+          if [ "$now" = "$before" ]; then
+            echo "Version unchanged ($now): not a release." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          elif git rev-parse -q --verify "refs/tags/v$now" >/dev/null; then
+            echo "Tag v$now already exists: nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          elif ! python3 .github/scripts/release_tools.py has-section "$now"; then
+            echo "::warning::mod_version changed to $now but the changelogs have no [$now] section: no release made."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.v.outputs.release == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build the jar
+        if: steps.v.outputs.release == 'true'
+        working-directory: trikivals-creatures
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+
+      - name: Publish the release
+        if: steps.v.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          jar="trikivals-creatures/build/libs/trikivals-creatures-$VERSION.jar"
+          test -f "$jar" || { echo "::error::$jar not found"; ls trikivals-creatures/build/libs; exit 1; }
+          python3 .github/scripts/release_tools.py notes "$VERSION" > notes.md
+          gh release create "v$VERSION" "$jar" --target "$GITHUB_SHA" \
+            --title "TrikiVals Creatures $VERSION" --notes-file notes.md --latest
+          echo "Released **v$VERSION** with \`$(basename "$jar")\`." >> "$GITHUB_STEP_SUMMARY"

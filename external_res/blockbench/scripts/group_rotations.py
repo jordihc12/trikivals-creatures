@@ -7,9 +7,16 @@ exported. This script groups, inside each group, the cubes that share exactly th
 one new child group that carries the rotation, and sets the cubes' own rotation to 0. Cubes with the
 same rotation but a different pivot are shifted so they end up exactly where they were.
 
-Usage: python group_rotations.py IN.bbmodel OUT.bbmodel
+Usage:
+  python group_rotations.py MODEL.bbmodel              # fix MODEL.bbmodel in place
+  python group_rotations.py IN.bbmodel OUT.bbmodel     # write the result to OUT
+  python group_rotations.py MODEL.bbmodel --check      # only report, write nothing
 New groups are named <parent>_r<n>. The geometry is checked (every cube corner, rest pose) before
-writing; nothing is written if any corner moves more than 0.0001 px.
+writing; nothing is written if any corner moves more than 0.0001 px. A model with no rotated cubes
+left is not written at all, so running the script twice changes nothing.
+Exit code: 0 = nothing (left) to do, or written; 1 = changes needed (--check) or can't be fixed.
+Rotated cubes outside any group (at the root of the outliner) can't be moved: put them in a group.
+Block models (Java Block/Item format) are skipped: block JSON only supports rotations on cubes.
 """
 import copy
 import json
@@ -53,7 +60,7 @@ def corners(e):
 def world_corners(data):
     """Rest-pose position of every cube corner, following group and cube rotations (Blockbench space)."""
     groups = {g["uuid"]: g for g in data.get("groups", [])}
-    elements = {e["uuid"]: e for e in data["elements"]}
+    elements = {e["uuid"]: e for e in data["elements"] if is_cube(e)}
     out = {}
 
     def walk(node, chain):
@@ -61,6 +68,8 @@ def world_corners(data):
         chain = chain + [(g["origin"], g.get("rotation", [0, 0, 0]))]
         for c in node["children"]:
             if isinstance(c, str):
+                if c not in elements:
+                    continue
                 e = elements[c]
                 pts = []
                 for p in corners(e):
@@ -73,7 +82,11 @@ def world_corners(data):
                 walk(c, chain)
 
     for n in data["outliner"]:
-        if not isinstance(n, str):
+        if isinstance(n, str):
+            if n in elements:
+                e = elements[n]
+                out[n] = [transform(p, e["origin"], e.get("rotation", [0, 0, 0])) for p in corners(e)]
+        else:
             walk(n, [])
     return out
 
@@ -85,21 +98,40 @@ def transform(p, origin, r):
     return [q[i] + origin[i] for i in range(3)]
 
 
+def is_cube(e):
+    return e.get("type", "cube") == "cube" and "from" in e and "to" in e
+
+
+def is_rotated(e):
+    return any(abs(a) > 1e-9 for a in (e.get("rotation") or [0, 0, 0]))
+
+
+def root_rotated(data):
+    """Names of rotated cubes placed at the root of the outliner (outside any group)."""
+    elements = {e["uuid"]: e for e in data["elements"] if is_cube(e)}
+    return [elements[n].get("name", "?") for n in data["outliner"]
+            if isinstance(n, str) and n in elements and is_rotated(elements[n])]
+
+
+def is_block_model(data):
+    return data.get("meta", {}).get("model_format") in ("java_block", "optifine_entity_block")
+
+
 def regroup(data):
-    groups = {g["uuid"]: g for g in data["groups"]}
-    elements = {e["uuid"]: e for e in data["elements"]}
+    groups = {g["uuid"]: g for g in data.get("groups", [])}
+    elements = {e["uuid"]: e for e in data["elements"] if is_cube(e)}
     names = {g["name"] for g in data["groups"]}
     created = 0
 
     def walk(node):
         nonlocal created
-        g = groups[node["uuid"]]
+        g = groups.get(node["uuid"], node)
         buckets = {}
         order = []
         for c in node["children"]:
-            if isinstance(c, str):
+            if isinstance(c, str) and c in elements:
                 e = elements[c]
-                r = tuple(e.get("rotation", [0, 0, 0]))
+                r = tuple(e.get("rotation") or [0, 0, 0])
                 if any(abs(a) > 1e-9 for a in r):
                     if r not in buckets:
                         buckets[r] = []
@@ -140,7 +172,7 @@ def regroup(data):
             ng = copy.deepcopy(g)
             ng.update({"name": name, "uuid": str(uuid.uuid4()), "origin": pivot, "rotation": list(r),
                        "children": [], "isOpen": False, "selected": False, "primary_selected": False})
-            data["groups"].append(ng)
+            data.setdefault("groups", []).append(ng)
             groups[ng["uuid"]] = ng
             new_children.append({"uuid": ng["uuid"], "isOpen": False, "children": members})
             created += 1
@@ -152,27 +184,58 @@ def regroup(data):
     return created
 
 
-def main(argv):
-    if len(argv) < 3:
-        print(__doc__)
-        return 2
-    raw = open(argv[1], encoding="utf-8").read()
-    data = json.loads(raw)
+def analyze(data):
+    """Return (regrouped copy, new groups, names of rotated root cubes, largest corner change in px)."""
     before = world_corners(data)
     out = copy.deepcopy(data)
     created = regroup(out)
     after = world_corners(out)
-    worst = max(max(math.dist(p, q) for p, q in zip(before[k], after[k])) for k in before)
-    rotated = sum(1 for e in out["elements"] if any(abs(a) > 1e-9 for a in e.get("rotation", [0, 0, 0])))
+    if set(before) != set(after):
+        return out, created, root_rotated(out), float("inf")
+    worst = 0.0
+    for k in before:
+        worst = max([worst] + [math.dist(p, q) for p, q in zip(before[k], after[k])])
+    return out, created, root_rotated(out), worst
+
+
+def dump(original_raw, data):
+    """Serialize like the original file: compact if it was compact."""
+    compact = json.dumps(json.loads(original_raw), ensure_ascii=False, separators=(",", ":")) == original_raw
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":") if compact else None)
+
+
+def main(argv):
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    check = "--check" in argv
+    if not args:
+        print(__doc__)
+        return 2
+    src = args[0]
+    dst = args[1] if len(args) > 1 else src
+    raw = open(src, encoding="utf-8").read()
+    data = json.loads(raw)
+    if is_block_model(data):
+        print("%s is a block model: rotations stay on the cubes, nothing to do." % src)
+        return 0
+    out, created, root, worst = analyze(data)
+    rotated = sum(1 for e in out["elements"] if is_cube(e) and is_rotated(e))
     print("new groups: %d, cubes still rotated: %d, largest corner change: %.2e px" % (created, rotated, worst))
-    if worst > EPS or set(before) != set(after):
+    status = 0
+    if root:
+        print("ERROR: rotated cubes outside any group (put them in a group first): %s" % ", ".join(root))
+        status = 1
+    if worst > EPS:
         print("Geometry changed, nothing written.")
         return 1
-    compact = json.dumps(data, ensure_ascii=False, separators=(",", ":")) == raw
-    text = json.dumps(out, ensure_ascii=False, separators=(",", ":") if compact else None)
-    open(argv[2], "w", encoding="utf-8", newline="").write(text)
-    print("Wrote", argv[2])
-    return 0
+    if created == 0:
+        print("Nothing to do." if not root else "Nothing written.")
+        return status
+    if check:
+        print("Would add %d group(s) (run without --check to write)." % created)
+        return 1
+    open(dst, "w", encoding="utf-8", newline="").write(dump(raw, out))
+    print("Wrote", dst)
+    return status
 
 
 if __name__ == "__main__":
