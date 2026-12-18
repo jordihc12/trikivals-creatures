@@ -1,0 +1,111 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.1.0/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :
+Fabric Loom: 1.13.6
+
+> Task :compileJava UP-TO-DATE
+> Task :installDevSodium SKIPPED
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :generateLog4jConfig
+> Task :generateRemapClasspath
+> Task :generateDLIConfig
+> Task :configureLaunch
+> Task :downloadAssets
+> Task :configureClientLaunch
+
+> Task :runDatagen
+[20:57:54] [main/INFO] (FabricLoader/GameProvider) Loading Minecraft 1.21.11 with Fabric Loader 0.18.2
+[20:57:54] [main/INFO] (FabricLoader) Loading 52 mods:
+	- fabric-api 0.141.6+1.21.11
+	- fabric-api-base 1.0.5+4ebb5c083e
+	- fabric-api-lookup-api-v1 1.6.114+20dc27073e
+	- fabric-biome-api-v1 17.1.1+4fc5413f3e
+	- fabric-block-api-v1 1.1.10+4ebb5c083e
+	- fabric-block-view-api-v2 1.0.39+4ebb5c083e
+	- fabric-client-gametest-api-v1 4.3.5+bfe9fcf43e
+	- fabric-command-api-v2 2.4.7+6b42a6003e
+	- fabric-content-registries-v0 10.2.14+4fc5413f3e
+	- fabric-convention-tags-v1 2.1.55+7f945d5b3e
+	- fabric-convention-tags-v2 2.17.3+8ef948ba3e
+	- fabric-crash-report-info-v1 0.3.23+4ebb5c083e
+	- fabric-data-attachment-api-v1 1.8.48+eed0806f3e
+	- fabric-data-generation-api-v1 23.5.0+88d7da613e
+	- fabric-dimensions-v1 4.0.28+4fc5413f3e
+	- fabric-entity-events-v1 3.1.1+1d0ab4303e
+	- fabric-events-interaction-v0 4.1.1+3b89ecf63e
+	- fabric-game-rule-api-v1 2.0.3+4fc5413f3e
+	- fabric-gametest-api-v1 3.1.27+4fc5413f3e
+	- fabric-item-api-v1 11.6.0+67f17bb43e
+	- fabric-item-group-api-v1 4.2.36+4fc5413f3e
+	- fabric-key-binding-api-v1 1.1.7+4fc5413f3e
+	- fabric-lifecycle-events-v1 2.6.15+4ebb5c083e
+	- fabric-loot-api-v2 3.0.73+3f89f5a53e
+	- fabric-loot-api-v3 2.0.20+78c8b4663e
+	- fabric-message-api-v1 6.1.12+4ebb5c083e
+	- fabric-model-loading-api-v1 6.0.15+4fc5413f3e
+	- fabric-networking-api-v1 5.1.6+6b6d71a53e
+	- fabric-object-builder-api-v1 21.1.40+4fc5413f3e
+	- fabric-particles-v1 4.2.12+4fc5413f3e
+	- fabric-recipe-api-v1 8.2.4+4ebb5c083e
+	- fabric-registry-sync-v0 6.2.6+1718722b3e
+	- fabric-renderer-api-v1 8.0.3+f4ffd2e53e
+	- fabric-renderer-indigo 5.0.3+f4ffd2e53e
+	- fabric-rendering-fluids-v1 3.1.43+4ebb5c083e
+	- fabric-rendering-v1 16.2.10+0290ad933e
+	- fabric-resource-conditions-api-v1 5.0.35+4fc5413f3e
+	- fabric-resource-loader-v0 3.3.4+4fc5413f3e
+	- fabric-resource-loader-v1 1.0.10+78c8b4663e
+	- fabric-screen-api-v1 3.1.7+4ebb5c083e
+	- fabric-screen-handler-api-v1 1.3.162+4fc5413f3e
+	- fabric-serialization-api-v1 1.0.5+4ebb5c083e
+	- fabric-sound-api-v1 1.0.51+4fc5413f3e
+	- fabric-tag-api-v1 1.3.0+88d7da613e
+	- fabric-transfer-api-v1 6.0.25+4fc5413f3e
+	- fabric-transitive-access-wideners-v1 7.1.0+014c8cec3e
+	- fabricloader 0.18.2
+	- java 21
+	- minecraft 1.21.11
+	- mixinextras 0.5.0
+	- modmenu 17.0.1-beta.1
+	- trikivals-creatures 2.0.1-1.21.11
+[20:57:54] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/home/runner/.gradle/caches/modules-2/files-2.1/net.fabricmc/sponge-mixin/0.16.5+mixin.0.8.7/80fc3a9f592673cea87f4cd702f87991c6c9fe4d/sponge-mixin-0.16.5+mixin.0.8.7.jar Service=Knot/Fabric Env=CLIENT
+[20:57:54] [main/INFO] (FabricLoader/Mixin) Loaded Fabric development mappings for mixin remapper!
+[20:57:55] [main/INFO] (FabricLoader/Mixin) Compatibility level set to JAVA_21
+[20:57:56] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.0).
+[20:57:57] [Datafixer Bootstrap/INFO] (Minecraft) 287 Datafixer optimizations took 507 milliseconds
+[20:58:01] [Render thread/INFO] (Minecraft) Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[20:58:01] [Render thread/INFO] (Minecraft) Setting user: Player788
+[20:58:01] [Render thread/INFO] (trikivals-creatures) Hello Fabric world!
+[20:58:01] [Render thread/INFO] (trikivals-creatures) Registering Mod Effects for trikivals-creatures
+[20:58:01] [Render thread/INFO] (trikivals-creatures) Registering entities!
+[20:58:01] [Render thread/INFO] (trikivals-creatures) Registering Mod Item Groups for trikivals-creatures
+[20:58:01] [Render thread/INFO] (trikivals-creatures) Registering Mod Blocks for trikivals-creatures
+[20:58:01] [Render thread/INFO] (trikivals-creatures) Registering Mod Block Entities for trikivals-creatures
+[20:58:01] [Render thread/INFO] (trikivals-creatures) Registering Mod items for trikivals-creatures
+[20:58:01] [Render thread/INFO] (trikivals-creatures) Registering screen handlers for trikivals-creatures
+[20:58:01] [Render thread/INFO] (trikivals-creatures) Registered chunk attachment trikivals-creatures:regions
+[20:58:02] [Render thread/INFO] (trikivals-creatures) Registering Sounds for trikivals-creatures
+[20:58:02] [Render thread/INFO] (trikivals-creatures) Registering Sounds for Pejelagarto entity!
+[20:58:02] [Render thread/INFO] (Indigo) [Indigo] Registering Indigo renderer!
+[20:58:02] [Render thread/INFO] (Mod Menu/Update Checker) Checking mod updates...
+[20:58:02] [ModMenu/Update Checker/Fabric Loader/INFO] (Mod Menu/Update Checker) Update available for 'fabricloader@0.18.2'
+[20:58:02] [Render thread/INFO] (FabricDataGenHelper) Running data generator for trikivals-creatures
+[20:58:03] [Render thread/INFO] (Minecraft) Starting provider: TrikiVals Creatures/Model Definitions
+[20:58:03] [Render thread/INFO] (Minecraft) TrikiVals Creatures/Model Definitions finished after 69 ms
+[20:58:03] [Render thread/INFO] (Minecraft) Starting provider: TrikiVals Creatures/Tags for minecraft:block
+[20:58:03] [Render thread/INFO] (Minecraft) TrikiVals Creatures/Tags for minecraft:block finished after 47 ms
+[20:58:03] [Render thread/INFO] (Minecraft) Starting provider: TrikiVals Creatures/Tags for minecraft:entity_type
+[20:58:03] [Render thread/INFO] (Minecraft) TrikiVals Creatures/Tags for minecraft:entity_type finished after 1 ms
+[20:58:03] [Render thread/INFO] (Minecraft) Starting provider: TrikiVals Creatures/Block Loot Tables
+[20:58:03] [Render thread/INFO] (Minecraft) TrikiVals Creatures/Block Loot Tables finished after 11 ms
+[20:58:03] [Render thread/INFO] (Minecraft) Starting provider: TrikiVals Creatures/Entity Loot Tables
+[20:58:03] [Render thread/INFO] (Minecraft) TrikiVals Creatures/Entity Loot Tables finished after 1 ms
+[20:58:03] [Render thread/INFO] (Minecraft) Starting provider: TrikiVals Creatures/ModRecipeProvider
+[20:58:03] [Render thread/INFO] (Minecraft) TrikiVals Creatures/ModRecipeProvider finished after 34 ms
+[20:58:03] [Render thread/INFO] (Minecraft) All providers took: 168 ms
+[20:58:03] [Render thread/INFO] (Minecraft) Caching: total files: 118, old count: 0, new count: 119, removed stale: 0, written: 118
+
+BUILD SUCCESSFUL in 29s
+7 actionable tasks: 5 executed, 2 up-to-date
