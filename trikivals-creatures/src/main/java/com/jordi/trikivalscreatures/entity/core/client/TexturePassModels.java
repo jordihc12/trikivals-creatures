@@ -3,6 +3,7 @@ package com.jordi.trikivalscreatures.entity.core.client;
 import com.jordi.trikivalscreatures.TrikiValsCreatures;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.model.ModelTransform;
 import net.minecraft.client.texture.NativeImage;
@@ -63,6 +64,19 @@ import org.joml.Vector3f;
  * model per variant, or don't filter that layer.
  * Not for models whose cuboids are picked at random by other features (stuck arrows on players): a part
  * may end up with no cuboids.
+ * <p>
+ * <b>Renderers that replace cube drawing (Sodium, and Iris through it)</b> keep their own copy of every cube,
+ * made from the cube constructor's arguments, and never read {@code cuboid.sides}. So:
+ * <ul>
+ *     <li>a cube that loses faces is rebuilt through the real constructor from its saved arguments
+ *     ({@link CuboidSource}), with only the kept faces turned on. Every renderer draws that correctly. A cube
+ *     whose arguments weren't saved is kept whole;</li>
+ *     <li>fixed rotations are baked only when none of those renderers is installed ({@link #REPLACING_RENDERERS}):
+ *     a baked (rotated) cube can't be described by the constructor's arguments, so with Sodium the
+ *     {@code _r<n>} / {@code _c<n>} parts stay normal rotated parts.</li>
+ * </ul>
+ * Never build a cube with placeholder arguments and swap its {@code sides} afterwards, except on the bake path
+ * (vanilla renderer only): Sodium would draw the placeholder (DracoPez texture bug, 2026-12-18).
  */
 @Environment(EnvType.CLIENT)
 public final class TexturePassModels {
@@ -71,6 +85,17 @@ public final class TexturePassModels {
     /** Parts whose fixed rotation is baked into their cubes (see the class comment). */
     private static final Pattern BAKED_PART = Pattern.compile(".*_[rc]\\d+");
 
+    /** Mods that draw model cubes from their own copy (see the class comment). Add more here if found. */
+    public static final List<String> REPLACING_RENDERERS = List.of("sodium");
+
+    /** True when no installed mod replaces cube drawing, so fixed rotations can be baked. */
+    private static final boolean BAKE = REPLACING_RENDERERS.stream().noneMatch(FabricLoader.getInstance()::isModLoaded);
+
+    /** Why baking is off, for the log line ("" when it's on). */
+    private static final String NO_BAKE_REASON = REPLACING_RENDERERS.stream()
+            .filter(FabricLoader.getInstance()::isModLoaded).findFirst()
+            .map(id -> ", baking off: " + id + " draws cubes itself").orElse("");
+
     /**
      * @param root    the baked model (e.g. {@code context.getPart(layer)}); not modified
      * @param texture full texture id, e.g. {@code mymod:textures/entity/x/x_glow.png}
@@ -78,10 +103,14 @@ public final class TexturePassModels {
      */
     public static ModelPart paintedBy(ModelPart root, Identifier texture, ResourceManager resources, String label) {
         try (InputStream in = resources.open(texture); NativeImage image = NativeImage.read(in)) {
-            int[] faces = new int[3]; // [kept, total, parts baked]
+            int[] faces = new int[4]; // [kept, total, parts baked, cubes kept whole (arguments unknown)]
             ModelPart copy = copy(root, image, faces);
-            TrikiValsCreatures.LOGGER.info("{}: drawing {} of {} faces in {} parts, {} fixed rotations baked ({} paints only those faces)",
-                    label, faces[0], faces[1], drawnParts(copy), faces[2], texture);
+            TrikiValsCreatures.LOGGER.info("{}: drawing {} of {} faces in {} parts, {} fixed rotations baked{} ({} paints only those faces)",
+                    label, faces[0], faces[1], drawnParts(copy), faces[2], NO_BAKE_REASON, texture);
+            if (faces[3] > 0) {
+                TrikiValsCreatures.LOGGER.warn("{}: {} cubes drawn whole: their constructor arguments weren't saved",
+                        label, faces[3]);
+            }
             return copy;
         } catch (IOException | RuntimeException e) {
             TrikiValsCreatures.LOGGER.warn("{}: could not read {}, drawing the whole model", label, texture, e);
@@ -92,25 +121,35 @@ public final class TexturePassModels {
     private static ModelPart copy(ModelPart part, NativeImage image, int[] faces) {
         List<ModelPart.Cuboid> cuboids = new ArrayList<>();
         for (ModelPart.Cuboid cuboid : part.cuboids) {
-            List<ModelPart.Quad> kept = new ArrayList<>();
-            for (ModelPart.Quad quad : cuboid.sides) {
-                faces[1]++;
+            faces[1] += cuboid.sides.length;
+            CuboidSource.Args args = CuboidSource.argsOf(cuboid);
+            if (args == null) {
+                // Unknown arguments: a copy couldn't be built safely, so the cube is drawn whole
+                faces[0] += cuboid.sides.length;
+                faces[3]++;
+                cuboids.add(cuboid);
+                continue;
+            }
+            List<Direction> directions = args.sideDirections();
+            Set<Direction> kept = EnumSet.noneOf(Direction.class);
+            for (int i = 0; i < cuboid.sides.length; i++) {
+                ModelPart.Quad quad = cuboid.sides[i];
                 if (hasArea(quad) && isPainted(quad, image)) {
-                    kept.add(quad);
+                    kept.add(directions.get(i));
                 }
             }
             faces[0] += kept.size();
             if (kept.size() == cuboid.sides.length) {
                 cuboids.add(cuboid);
             } else if (!kept.isEmpty()) {
-                cuboids.add(withFaces(cuboid, kept));
+                cuboids.add(args.withFaces(kept));
             }
         }
 
         Map<String, ModelPart> children = new LinkedHashMap<>();
         part.children.forEach((name, child) -> {
             ModelPart childCopy = copy(child, image, faces);
-            if (BAKED_PART.matcher(name).matches() && canBake(childCopy)) {
+            if (BAKE && BAKED_PART.matcher(name).matches() && canBake(childCopy)) {
                 bakeInto(childCopy, cuboids);
                 childCopy = emptyLike(childCopy);
                 faces[2]++;
@@ -204,17 +243,9 @@ public final class TexturePassModels {
     }
 
     /**
-     * A cuboid with only some of the source's faces. The constructor builds placeholder faces (one per
-     * direction asked for), which are then replaced by the source's own faces (same vertices and UVs).
-     */
-    private static ModelPart.Cuboid withFaces(ModelPart.Cuboid source, List<ModelPart.Quad> kept) {
-        return cuboidOf(kept, new float[]{source.minX, source.minY, source.minZ},
-                new float[]{source.maxX, source.maxY, source.maxZ});
-    }
-
-    /**
-     * A cuboid holding exactly these faces (at most 6). The constructor builds placeholder faces (one per
+     * A cuboid holding exactly these baked faces (at most 6). The constructor builds placeholder faces (one per
      * direction asked for), which are then replaced by the given ones (their own vertices and UVs).
+     * <b>Bake path only</b> (no Sodium-like renderer, see {@link #BAKE}): those renderers draw the placeholders.
      */
     private static ModelPart.Cuboid cuboidOf(List<ModelPart.Quad> quads, float[] min, float[] max) {
         Set<Direction> placeholders = EnumSet.noneOf(Direction.class);

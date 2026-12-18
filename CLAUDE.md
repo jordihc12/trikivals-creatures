@@ -74,6 +74,12 @@ The user may not know git: explain every conflict in plain words, without git ja
    the jar and the changelog section (English, then Spanish). Check it with `gh release view v<version>`.
    Tags are never moved or deleted.
 
+**Patch release from a fix branch** (when the user wants a fix published on its own): on the `fix/...`
+branch, set the next patch version (`X.Y.Z` -> `X.Y.(Z+1)` after the newest release tag, same Minecraft
+version) as in step 3, and move the fix's changelog lines under the new heading. Allowed only when nothing
+else is waiting under `## [Unreleased]`; otherwise use a `release/v...` branch. "Version check" enforces
+it, and the merge publishes the release as in step 5. Feature branches never change the version.
+
 ### Tools
 The GitHub CLI (`gh`) must be installed and logged in (`gh auth status`). If not, tell the user:
 `winget install GitHub.cli`, then `gh auth login`.

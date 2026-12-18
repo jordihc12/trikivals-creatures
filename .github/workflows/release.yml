@@ -1,6 +1,6 @@
 name: Release
 
-# After a release pull request is merged into main: tag vX.Y.Z-<mc> and publish a GitHub release
+# After a release pull request (or a fix pull request that raises the patch version) is merged into main: tag vX.Y.Z-<mc> and publish a GitHub release
 # with the jar and the changelog section (English + Spanish).
 # Only runs the release when this push changed mod_version, both changelogs have a section for the
 # new version, and the tag doesn't exist yet. Any other push to main does nothing here.

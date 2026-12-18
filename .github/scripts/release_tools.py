@@ -6,7 +6,9 @@ release_tools.py - helpers for the release workflows (no dependencies).
   python release_tools.py notes VERSION           release notes: the VERSION section of CHANGELOG.md and CHANGELOG.es.md
   python release_tools.py has-section VERSION     exit 0 if both changelogs have a section for VERSION
   python release_tools.py version-check BASE_REF HEAD_BRANCH
-                                                  PR check: release branches must raise the version, others must not touch it
+                                                  PR check: release branches must raise the version; fix branches may
+                                                  raise it to the next patch only (see fix_release_problems); others
+                                                  must not touch it
   python release_tools.py changelog-check BASE_REF HEAD_BRANCH
                                                   PR check (warnings only): mod changes should add a line to both changelogs
 Versions look like X.Y.Z-<minecraft version> (e.g. 2.0.0-1.21.11); tags are v + the version.
@@ -43,6 +45,22 @@ def mod_version(ref=None):
 def parse(v):
     m = VERSION_RE.match(v or "")
     return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+
+
+def mc_of(v):
+    """The Minecraft part of a version ('1.21.11' in '2.0.1-1.21.11'), or None."""
+    m = VERSION_RE.match(v or "")
+    return m.group(4) if m else None
+
+
+def latest_release(mc):
+    """Newest released version (from the v* tags) for this Minecraft version, or None."""
+    found = []
+    for tag in git("tag", "-l", "v*").split():
+        v = tag[1:]
+        if parse(v) and mc_of(v) == mc:
+            found.append(v)
+    return max(found, key=parse) if found else None
 
 
 def section(path, version):
@@ -88,13 +106,55 @@ def version_check(base_ref, branch):
             if not section(c, head):
                 ok = False
                 lines.append("- \u274c %s has no `## [%s]` section." % (c, head))
+    elif branch.startswith("fix/") and head != base:
+        problems = fix_release_problems(base, head)
+        if problems:
+            ok = False
+            lines.extend("- \u274c " + p for p in problems)
+        else:
+            lines.append("Patch release from a fix branch: `v%s` will be published when this is merged." % head)
     elif head != base:
         ok = False
-        lines.append("- \u274c The version only changes in release pull requests (`release/v...` branches). "
+        lines.append("- \u274c The version only changes in release pull requests (`release/v...` branches) "
+                     "or, for the next patch, in fix pull requests (`fix/...`). "
                      "Set `mod_version` back to `%s`." % base)
     lines.append("" if not ok else "\u2705 OK")
     summary("\n".join(lines))
     return 0 if ok else 1
+
+
+def fix_release_problems(base, head):
+    """Why a fix branch may not release HEAD (empty list = it may).
+
+    A fix branch may publish a patch release: exactly the next Z after the newest release tag for the same
+    Minecraft version, with a section in both changelogs, an unused tag, and nothing else waiting under
+    Unreleased (the branch is up to date with main, so any unreleased work on main would show there;
+    a patch must not ship it).
+    """
+    if not parse(head):
+        return ["`%s` is not a version like 2.0.1-1.21.11." % head]
+    problems = []
+    mc = mc_of(head)
+    if mc != mc_of(base):
+        problems.append("A fix release can't change the Minecraft version (`%s` on main). "
+                        "Use a `release/v...` branch." % mc_of(base))
+    last = latest_release(mc) or base
+    if parse(last):
+        x, y, z = parse(last)
+        expected = "%d.%d.%d-%s" % (x, y, z + 1, mc) if mc else "%d.%d.%d" % (x, y, z + 1)
+        if head != expected:
+            problems.append("A fix branch can only release the next patch after `%s`: `%s`. "
+                            "For a bigger change use a `release/v...` branch." % (last, expected))
+    if git("tag", "-l", "v%s" % head).strip():
+        problems.append("Tag `v%s` already exists: pick the next version." % head)
+    for c in CHANGELOGS:
+        if not section(c, head):
+            problems.append("%s has no `## [%s]` section." % (c, head))
+        if section(c, "Unreleased"):
+            problems.append("%s still has lines under `## [Unreleased]`: other work is waiting to be released, "
+                            "so this can't be a patch. Move this fix's lines under `## [%s]`, or release "
+                            "everything with a `release/v...` branch." % (c, head))
+    return problems
 
 
 def changelog_check(base_ref, branch):

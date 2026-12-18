@@ -8,5 +8,5 @@
 - [ ] Changelog line under *Unreleased* in `CHANGELOG.md` and `CHANGELOG.es.md` (if players will notice it)
 - [ ] Blockbench model check clean (if models changed)
 
-## Release pull requests only
+## Release pull requests (or a fix that publishes the next patch) only
 - [ ] Version `X.Y.Z-<mc>` in `gradle.properties`, README and both changelogs
