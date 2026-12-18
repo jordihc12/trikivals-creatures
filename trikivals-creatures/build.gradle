@@ -12,12 +12,23 @@ base {
 
 loom {
     accessWidenerPath = file("src/main/resources/trikivals-creatures.accesswidener")
+    // Test instances (git-ignored): test-instances/clients/<name>, test-instances/servers/<name>
     runs {
+        // runClient: with Sodium (installDevSodium puts it in this client's mods folder)
+        client {
+            configName = "Sodium Client"
+            runDir = "test-instances/clients/sodium"
+        }
+        // runClient2: second player, plain vanilla rendering (never gets Sodium)
         client2 {
             client()
-            configName = "Minecraft Client 2"
-            runDir = "run2"
+            configName = "Vanilla Client"
+            runDir = "test-instances/clients/vanilla"
             programArgs "--username", "Player2"
+        }
+        // runServer
+        server {
+            runDir = "test-instances/servers/main"
         }
     }
 }
@@ -28,6 +39,26 @@ repositories {
 	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
 	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
 	// for more information about repositories.
+
+	// Modrinth: Sodium for the Sodium test client (see installDevSodium)
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = "Modrinth"
+				url = "https://api.modrinth.com/maven"
+			}
+		}
+		filter {
+			includeGroup "maven.modrinth"
+		}
+	}
+}
+
+configurations {
+	// Mods copied as they are into the Sodium test client's mods folder (not on the classpath)
+	devSodium {
+		transitive = false
+	}
 }
 
 fabricApi {
@@ -44,7 +75,42 @@ dependencies {
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-	
+
+	// Mod Menu in both test clients (mod list, how our mod shows up); dev only, never shipped
+	modLocalRuntime "maven.modrinth:modmenu:${project.modmenu_version}"
+
+	// Sodium, only for the Sodium test client (runClient); never shipped, never on the classpath
+	devSodium "maven.modrinth:sodium:${project.sodium_version}"
+}
+
+// Puts Sodium in the Sodium test client's mods folder (Fabric Loader remaps it at launch) and makes sure the
+// vanilla test client has none, so runClient = Sodium and runClient2 = vanilla rendering. Runs before
+// "classes", so it also runs when the game is started from IntelliJ (Gradle build). Skipped on CI.
+def sodiumClientMods = file("test-instances/clients/sodium/mods")
+def vanillaClientMods = file("test-instances/clients/vanilla/mods")
+def installDevSodium = tasks.register("installDevSodium") {
+	group = "trikivals"
+	description = "Copies Sodium into test-instances/clients/sodium/mods and removes it from the vanilla client."
+	onlyIf { System.getenv("CI") == null }
+	def sodiumJars = configurations.devSodium
+	doLast {
+		def wanted = sodiumJars.files.collect { it.name }
+		sodiumClientMods.mkdirs()
+		// Older Sodium versions installed by this task
+		fileTree(sodiumClientMods) { include "sodium-mc*.jar" }.each { if (!(it.name in wanted)) it.delete() }
+		copy {
+			from sodiumJars
+			into sodiumClientMods
+		}
+		// The vanilla client must stay vanilla
+		if (vanillaClientMods.exists()) {
+			fileTree(vanillaClientMods) { include "sodium-mc*.jar", "sodium-fabric-*.jar" }.each { it.delete() }
+		}
+	}
+}
+
+tasks.named("classes") {
+	dependsOn installDevSodium
 }
 
 processResources {
@@ -91,4 +157,4 @@ publishing {
 		// The repositories here will be used for publishing your artifact, not for
 		// retrieving dependencies.
 	}
-}
+}

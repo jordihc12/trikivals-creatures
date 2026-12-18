@@ -11,6 +11,16 @@ Lo nuevo se apunta en *Unreleased* (sin publicar) al fusionarlo en `main`; al pu
 
 ## [Unreleased]
 
+## [2.0.1-1.21.11] - 2026-12-18
+
+### Corregido
+- DracoPez: se dibuja bien con Sodium (e Iris). Antes, toda su textura se repetía en cada cara.
+
+### Desarrollo
+- Las ramas de arreglo pueden publicar una versión de parche (la siguiente Z) si no hay nada más pendiente en *Unreleased*.
+- Instancias de prueba en `trikivals-creatures/test-instances/`: *Sodium Client* (`runClient`, con Sodium) y *Vanilla Client* (`runClient2`, Player2), además del servidor de desarrollo; Mod Menu en los dos.
+- Fabric API 0.141.6 para desarrollo (Sodium necesita la 0.140 o posterior).
+
 ## [2.0.0-1.21.11] - 2026-12-17
 
 ### Añadido

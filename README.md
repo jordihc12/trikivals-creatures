@@ -5,11 +5,11 @@ Conjunto de mods y herramientas de utilidad para el Survival de TrikiVals_
 ## CARACTERÍSTICAS
 - Minecraft: 1.21.11
 - Fabric Loader: 0.18.2 (o superior)
-- Fabric API: 0.139.4+1.21.11
+- Fabric API: 0.141.6+1.21.11
 - Java: 21 (o superior)
 
 ## MODS
-### TrikiVals Creatures - v2.0.0
+### TrikiVals Creatures - v2.0.1
 Mod de criaturas con comportamientos y apariciones propios, construidas con un sistema de *Traits* (piezas de comportamiento reutilizables).
 
 | Criatura | Descripción |
