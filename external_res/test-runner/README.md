@@ -17,7 +17,7 @@ The **tvc-bench** instance stays as it is, for performance runs only.
 
 | Preset | What | Testing guide |
 |---|---|---|
-| `region` | Region Spawning: 18 GameTests + 2 scenes (land spawning + variants, water spawning + DracoPez despawn) | Group 10 |
+| `region` | Region Spawning: 17 GameTests + one spawning scene per creature (+ DracoPez despawn) | Group 10 |
 | `all` | every preset | - |
 
 ## One-time setup (~10 min)
@@ -44,7 +44,14 @@ Manual alternative to step 1: Add Instance -> 1.21.11, name `tvc-test` -> Instal
 cd C:\Users\jordi\Documents\Minecraft_Modding\trikivals-creatures\external_res\test-runner
 powershell -ExecutionPolicy Bypass -File .\run-tests.ps1 -Preset region -DryRun   # checks + plan only
 powershell -ExecutionPolicy Bypass -File .\run-tests.ps1 -Preset region           # builds, then runs (~10 min)
+powershell -ExecutionPolicy Bypass -File .\run-tests.ps1 -Preset region -Creatures pejelagarto
 ```
+
+**Spawning scenes.** For every creature with natural spawns (or only the ones in `-Creatures`), the run creates a
+test subregion from code (`tvctest_spawn_<creature>`, weight 1000, one of its variants) and checks: it spawns in the
+tagged chunks, never outside them, and with that variant. A new creature is included automatically, without test
+data. Land or water comes from its spawn group; one that needs other ground than grass, or deeper water, needs its
+own scene in `RegionScenes`.
 
 Options: `-Preset region,all`, `-SkipBuild` (use the jars already built), `-NoScreenshots`,
 `-TimeoutMinutes 30`, `-PrismExe <path>` / `-PrismData <path>` if Prism isn't found, `-Instance <name>`.
@@ -68,7 +75,7 @@ Then: tell Claude the session folder name; it writes `analysis.md` there.
 
 ## Other ways to run the same tests
 - **In game, by hand** (any throwaway singleplayer world of the tvc-test instance, or `runClient`): `/tvctest list`,
-  `/tvctest run region`, `/tvctest status`, `/tvctest stop`. Results in `<instance>/minecraft/tvctest/results/manual-<time>/`.
+  `/tvctest run region [creature...]`, `/tvctest status`, `/tvctest stop`. Results in `<instance>/minecraft/tvctest/results/manual-<time>/`.
   The scenes build around 0,0 (a pool, tagged chunks) and kill every mob: don't use a world you care about.
 - **GameTests only, headless** (no window, no scenes), in PowerShell:
   ```

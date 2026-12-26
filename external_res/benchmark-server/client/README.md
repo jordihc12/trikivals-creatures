@@ -16,7 +16,7 @@ Pieces (all in `external_res/benchmark-server/`; `results/` is git-ignored):
 1. **Build the bench mod**: open a terminal in `benchmark-server\bench-mod` and run `gradlew.bat build`
    (same Gradle, Loom and Minecraft versions as the TrikiVals project, so nothing new to download).
    Result: `bench-mod\build\libs\tvc-bench-1.0.0.jar`.
-2. **Prism instance** (Jordi uses the portable Prism in `Desktop\MINECRAFT\PrismLauncher-Windows-MinGW-w64-Portable-12.0.0`; its instances live in its own `instances` folder): Add Instance -> Minecraft **1.21.11**, name **`tvc-bench`** -> Edit -> Version ->
+2. **Prism instance** (Jordi uses the portable Prism in `Desktop\MINECRAFT\Tools\PrismLauncher-Windows-MinGW-w64-Portable-12.0.0`; its instances live in its own `instances` folder): Add Instance -> Minecraft **1.21.11**, name **`tvc-bench`** -> Edit -> Version ->
    Install Fabric -> loader **0.18.2**. (If Prism names the folder differently, check with right click ->
    Folder, and pass `-Instance <folder name>` to the script.)
 3. **Mods** (Edit -> Mods): Download mods -> **Fabric API 0.139.4+1.21.11**; Add file -> `tvc-bench-1.0.0.jar`.
@@ -91,7 +91,7 @@ pack never stays on by accident. options.txt is not changed.
 
 Other options: `-Fullscreen` (2560x1440 on the main screen instead of a 1920x1080 window), `-WarmupSeconds`,
 `-MeasureSeconds`, `-CooldownSeconds` (default 60, between launches, for laptop temperatures),
-`-PrismExe <path to prismlauncher.exe>` if the script doesn't find Prism (it looks in `Desktop\MINECRAFT\PrismLauncher*`
+`-PrismExe <path to prismlauncher.exe>` if the script doesn't find Prism (it looks in `Desktop\MINECRAFT\Tools\PrismLauncher*`
 (portable) and the normal install folders; a portable Prism's instances are taken from the exe's folder, or give `-PrismData`).
 
 Each launch: one TrikiVals jar into `mods` (as `trikivals-creatures.jar`), fresh copy of the template world,

@@ -24,13 +24,13 @@ public final class SessionRunner {
         SessionReport report = new SessionReport(config.outDir, config.tags);
         this.context = new SessionContext(client, config, report);
         List<String> unknown = new ArrayList<>();
-        this.steps = Presets.stepsFor(config.presets, unknown);
+        this.steps = Presets.stepsFor(config.presets, config.creatures, unknown);
         for (String name : unknown) {
             report.add(name, "preset", name, "", SessionReport.Result.SKIP, 0, "unknown preset (known: " + Presets.ALL.keySet() + ", all)");
         }
         this.quitWhenDone = config.auto && config.quitWhenDone;
         current = report;
-        report.log("presets " + config.presets + ": " + this.steps.size() + " step(s)");
+        report.log("presets " + config.presets + ", creatures " + (config.creatures.isEmpty() ? "all" : config.creatures) + ": " + this.steps.size() + " step(s)");
     }
 
     /** The report of the session in progress (for scene code running on the server thread). */

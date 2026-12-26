@@ -60,9 +60,9 @@ $JarFor = @{
     'post' = Join-Path $BenchRoot 'tvc-post-traits.jar'
 }
 if (-not $PrismExe) {
-    # portable copies first (Jordi's: Desktop\MINECRAFT\PrismLauncher-Windows-MinGW-w64-Portable-<version>), then installed ones
+    # portable copies first (Jordi's: Desktop\MINECRAFT\Tools\PrismLauncher-Windows-MinGW-w64-Portable-<version>), then installed ones
     $candidates = @()
-    $candidates += @(Get-ChildItem (Join-Path $env:USERPROFILE 'Desktop\MINECRAFT') -Directory -Filter 'PrismLauncher*' -ErrorAction SilentlyContinue |
+    $candidates += @(Get-ChildItem (Join-Path $env:USERPROFILE 'Desktop\MINECRAFT\Tools'), (Join-Path $env:USERPROFILE 'Desktop\MINECRAFT') -Directory -Filter 'PrismLauncher*' -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending | ForEach-Object { Join-Path $_.FullName 'prismlauncher.exe' })
     $candidates += @(
         (Join-Path $env:LOCALAPPDATA 'Programs\PrismLauncher\prismlauncher.exe'),

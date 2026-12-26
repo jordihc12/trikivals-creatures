@@ -97,6 +97,18 @@ public final class RegionSpawns {
         data = new Snapshot(old.list, old.spawns, old.map.with(dimension.getValue(), chunkX, chunkZ, regions));
     }
 
+    /**
+     * For the test session only: replaces one creature's entries in memory and returns the previous ones. Never
+     * saved; the next {@code /reload} or restart reloads them from the data packs. Clears the caches.
+     */
+    public static synchronized List<RegionSpawnEntry> setEntriesForTesting(EntityType<?> type, List<RegionSpawnEntry> entries) {
+        Snapshot old = data;
+        Map<EntityType<?>, List<RegionSpawnEntry>> spawns = new LinkedHashMap<>(old.spawns);
+        List<RegionSpawnEntry> previous = entries.isEmpty() ? spawns.remove(type) : spawns.put(type, entries);
+        data = new Snapshot(old.list, spawns, old.map);
+        return previous == null ? List.of() : previous;
+    }
+
     /** The loaded entries of one creature (all data packs merged, the mod's own included); empty if none. */
     public static List<RegionSpawnEntry> entriesOf(EntityType<?> type) {
         return data.spawns.getOrDefault(type, List.of());

@@ -90,6 +90,14 @@ it, and the merge publishes the release as in step 5. Feature branches never cha
 The GitHub CLI (`gh`) must be installed and logged in (`gh auth status`). If not, tell the user:
 `winget install GitHub.cli`, then `gh auth login`.
 
+## Testing a new creature's spawning (must follow)
+
+A new creature that spawns naturally is not done until its region spawning has been tested with a high weight:
+give it its spawn rules (`spawnRules(...)`), then have the user run, in `external_res/test-runner`,
+`.\run-tests.ps1 -Preset region -Creatures <creature>`. The run creates the test region (weight 1000) from code, so
+there is no test data to add. If it needs other ground than grass or deeper water, give it its own scene in
+`RegionScenes`.
+
 ## Blockbench models (must follow)
 
 The `.bbmodel` files in `external_res/blockbench/` are the source of every model. These files are

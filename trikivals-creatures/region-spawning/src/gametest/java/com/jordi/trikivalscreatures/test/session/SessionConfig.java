@@ -21,6 +21,8 @@ public final class SessionConfig {
     public boolean auto;
     public String world = "tvctest";
     public List<String> presets = new ArrayList<>(List.of("region"));
+    /** Creatures whose spawning to test (id paths); empty = every creature with natural spawns. */
+    public List<String> creatures = new ArrayList<>();
     public boolean quitWhenDone = true;
     public boolean screenshots = true;
     public Path outDir;
@@ -45,6 +47,7 @@ public final class SessionConfig {
         if (!presets.isEmpty()) {
             c.presets = parseList(presets);
         }
+        c.creatures = parseList(p.getProperty("creatures", ""));
         c.quitWhenDone = Boolean.parseBoolean(p.getProperty("quitWhenDone", "true"));
         c.screenshots = Boolean.parseBoolean(p.getProperty("screenshots", "true"));
         c.windowWidth = Integer.parseInt(p.getProperty("windowWidth", "0"));

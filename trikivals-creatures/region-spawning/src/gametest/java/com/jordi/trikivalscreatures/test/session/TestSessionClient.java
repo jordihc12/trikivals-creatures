@@ -26,7 +26,7 @@ import java.util.List;
  *     <li>Automatically: run-tests.ps1 writes {@code <game dir>/tvctest/control.properties}; on start the mod reads
  *     (and moves) it, opens the world from the title screen, runs the presets, writes the report and quits.
  *     Same pattern as the client benchmark (tvc-bench).</li>
- *     <li>By hand in a throwaway singleplayer world: {@code /tvctest list | run <preset...> | status | stop}.
+ *     <li>By hand in a throwaway singleplayer world: {@code /tvctest list | run <preset...> [creature...] | status | stop}.
  *     Results in {@code <game dir>/tvctest/results/manual-<time>/}.</li>
  * </ul>
  */
@@ -124,7 +124,7 @@ public final class TestSessionClient implements ClientModInitializer {
 
     //region COMMANDS
     private static int help(FabricClientCommandSource src) {
-        src.sendFeedback(Text.literal("/tvctest list | run <preset...> | status | stop   (use a throwaway world: scenes build around 0,0)"));
+        src.sendFeedback(Text.literal("/tvctest list | run <preset...> [creature...] | status | stop   (use a throwaway world: scenes build around 0,0)"));
         return 1;
     }
 
@@ -158,13 +158,18 @@ public final class TestSessionClient implements ClientModInitializer {
                     src.sendError(Text.literal("already running: " + runner.status()));
                     return 0;
                 }
-                List<String> presets = args.subList(1, args.size());
+                List<String> presets = new java.util.ArrayList<>();
+                List<String> creatures = new java.util.ArrayList<>();
+                for (String arg : args.subList(1, args.size())) {
+                    (RegionScenes.find(arg) == null ? presets : creatures).add(arg);
+                }
                 if (presets.isEmpty()) {
                     src.sendError(Text.literal("which preset? /tvctest list"));
                     return 0;
                 }
                 SessionConfig cfg = new SessionConfig();
                 cfg.presets = List.copyOf(presets);
+                cfg.creatures = List.copyOf(creatures);
                 cfg.outDir = SessionConfig.defaultOutDir(FabricLoader.getInstance().getGameDir());
                 cfg.tags.put("mode", "manual");
                 cfg.tags.put("trikivals_version", modVersion("trikivals-creatures"));

@@ -18,13 +18,20 @@ loom {
         client {
             configName = "Sodium Client"
             runDir = "test-instances/clients/sodium"
+            programArgs "--username", "Sodium"
         }
         // runClient2: second player, plain vanilla rendering (never gets Sodium)
         client2 {
             client()
             configName = "Vanilla Client"
             runDir = "test-instances/clients/vanilla"
-            programArgs "--username", "Player2"
+            programArgs "--username", "Vanilla"
+        }
+        client3 {
+            client()
+            configName = "Region Client"
+            runDir = "test-instances/clients/region"
+            programArgs "--username", "Region"
         }
         // runServer
         server {

@@ -18,6 +18,9 @@
 .PARAMETER Preset
   One or more presets (region, all). "all" runs every preset.
 
+.PARAMETER Creatures
+  Creatures whose spawning to test (e.g. pejelagarto,dracopez). Without it: every creature with natural spawns.
+
 .PARAMETER SetupInstance
   Creates the tvc-test instance by copying tvc-bench (same Minecraft, Fabric, Java and window settings), without
   the bench mod, and copies the bench's template world. Close Prism first. Then exits.
@@ -27,6 +30,7 @@
 #>
 param(
     [string[]] $Preset = @('region'),
+    [string[]] $Creatures = @(),
     [switch] $SetupInstance,
     [switch] $SkipBuild,
     [switch] $NoScreenshots,
@@ -50,9 +54,9 @@ $LibsDir = Join-Path $ProjectDir 'build\libs'
 $AddonLibsDir = Join-Path $ProjectDir 'region-spawning\build\libs'
 
 if (-not $PrismExe) {
-    # portable copies first (Jordi's: Desktop\MINECRAFT\PrismLauncher-Windows-MinGW-w64-Portable-<version>), then installed ones
+    # portable copies first (Jordi's: Desktop\MINECRAFT\Tools\PrismLauncher-Windows-MinGW-w64-Portable-<version>), then installed ones
     $candidates = @()
-    $candidates += @(Get-ChildItem (Join-Path $env:USERPROFILE 'Desktop\MINECRAFT') -Directory -Filter 'PrismLauncher*' -ErrorAction SilentlyContinue |
+    $candidates += @(Get-ChildItem (Join-Path $env:USERPROFILE 'Desktop\MINECRAFT\Tools'), (Join-Path $env:USERPROFILE 'Desktop\MINECRAFT') -Directory -Filter 'PrismLauncher*' -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending | ForEach-Object { Join-Path $_.FullName 'prismlauncher.exe' })
     $candidates += @(
         (Join-Path $env:LOCALAPPDATA 'Programs\PrismLauncher\prismlauncher.exe'),
@@ -80,6 +84,7 @@ function Game-Dir([string] $instanceDir) {
 
 # accept "-Preset a,b" given as one string too
 $Preset = @($Preset | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ } | ForEach-Object { $_.ToLower() })
+$Creatures = @($Creatures | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ } | ForEach-Object { $_.ToLower() })
 $KnownPresets = @('region', 'all')
 
 # ------------------------------------------------------------------ one-time setup
@@ -140,6 +145,7 @@ function Log([string] $msg, [string] $color = 'Gray') {
 
 Write-Host ""
 Write-Host "TrikiVals automated tests - presets: $($Preset -join ', ')" -ForegroundColor Cyan
+Write-Host "  creatures: $(if ($Creatures.Count) { $Creatures -join ', ' } else { 'all with natural spawns' })"
 foreach ($p in $Preset) { if ($KnownPresets -notcontains $p) { Write-Host "note: '$p' is not a known preset ($($KnownPresets -join ', ')); the mod will report it as skipped" -ForegroundColor Yellow } }
 
 if (-not $SkipBuild -and -not $DryRun) {
@@ -209,6 +215,7 @@ if (Test-Path $headFile) { $Branch = ((Get-Content $headFile -TotalCount 1) -rep
 @(
     "session=$Session",
     "presets=$($Preset -join ',')",
+    "creatures=$($Creatures -join ',')",
     "git_branch=$Branch",
     "mod_jar=$($ModJar.FullName) modified=$($ModJar.LastWriteTime.ToString('s')) sha256=$ModSha",
     "tests_jar=$TestsJar modified=$((Get-Item $TestsJar).LastWriteTime.ToString('s')) sha256=$TestsSha",
@@ -249,6 +256,7 @@ function Prepare-Launch([string] $outDir) {
         'auto=true',
         'world=tvctest',
         "presets=$($Preset -join ',')",
+        "creatures=$($Creatures -join ',')",
         'quitWhenDone=true',
         "screenshots=$((-not $NoScreenshots).ToString().ToLower())",
         "outDir=$($outDir.Replace('\', '/'))",
