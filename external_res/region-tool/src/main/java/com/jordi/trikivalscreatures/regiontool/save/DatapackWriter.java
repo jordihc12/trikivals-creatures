@@ -1,10 +1,12 @@
 package com.jordi.trikivalscreatures.regiontool.save;
 
 import com.jordi.trikivalscreatures.regiontool.data.CreatureCatalog;
+import com.jordi.trikivalscreatures.regiontool.data.DatapackMap;
 import com.jordi.trikivalscreatures.regiontool.data.Json;
 import com.jordi.trikivalscreatures.regiontool.data.RegionCatalog;
 import com.jordi.trikivalscreatures.regiontool.data.SpawnRow;
 import com.jordi.trikivalscreatures.regiontool.edit.WorldModel;
+import com.jordi.trikivalscreatures.regiontool.world.ChunkTags;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,14 +24,20 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * The world datapack the tool owns, {@code datapacks/tvc-regions/} (claude/region-tool.md, step 3):
- * {@code pack.mcmeta}, the list of regions used on chunks, and one spawn file per creature, all with
- * {@code "replace": true} so only what's set in the tool applies (answer A). Also finds region data in other
- * datapacks, which a save moves into this one (answer E).
+ * The world datapack the tool owns, {@code datapacks/tvc-regions.zip} (claude/region-tool.md step 3,
+ * claude/region-map-file.md): {@code pack.mcmeta}, the list of regions used on chunks, one spawn file per creature,
+ * and the region map (which chunks have which regions, one file per dimension), all with {@code "replace": true} so
+ * only what's set in the tool applies (answer A). One zip so it can be uploaded to a server as a single file and
+ * applied with {@code /reload}. Also finds region data in other datapacks, which a save moves into this one
+ * (answer E). The folder {@code datapacks/tvc-regions/} of older versions is replaced by the zip on save.
  */
 public final class DatapackWriter {
 
     public static final String PACK = "tvc-regions";
+    public static final String ZIP = PACK + ".zip";
+    /** Fixed time for the zip entries, so saving the same data gives the same file. */
+    private static final long ENTRY_TIME = java.time.LocalDateTime.of(2026, 1, 1, 0, 0)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
     public static final String NAMESPACE = "trikivals-creatures";
     public static final String REGIONS_FILE = "data/" + NAMESPACE + "/regions/regions.json";
     /** Data pack format of Minecraft 1.21.11. */
@@ -45,8 +53,19 @@ public final class DatapackWriter {
     private DatapackWriter() {
     }
 
+    /** The pack folder of tool versions before 2026-12-18 (replaced by the zip on save). */
     public static Path packFolder(Path world) {
         return world.resolve("datapacks").resolve(PACK);
+    }
+
+    /** The tool's pack: {@code <world>/datapacks/tvc-regions.zip}. */
+    public static Path packZip(Path world) {
+        return world.resolve("datapacks").resolve(ZIP);
+    }
+
+    /** True when the world has the tool's pack (the zip, or the folder of older versions). */
+    public static boolean exists(Path world) {
+        return Files.isRegularFile(packZip(world)) || Files.isDirectory(packFolder(world));
     }
 
     /** Every file of the pack: path inside the pack -> text. Only regions and subregions painted on chunks count. */
@@ -102,6 +121,23 @@ public final class DatapackWriter {
             f.put("entries", entries);
             out.put(spawnFile(creature), Json.write(f));
         }
+
+        // the region map: one file per dimension with tagged chunks
+        for (String dim : m.dimensions()) {
+            Map<Long, ChunkTags> tags = new java.util.HashMap<>();
+            for (long key : m.tagged(dim)) {
+                ChunkTags t = m.tags(dim, key);
+                if (!t.isEmpty()) tags.put(key, t);
+            }
+            if (!tags.isEmpty()) out.put(DatapackMap.fileFor(dim), DatapackMap.write(tags));
+        }
+        return out;
+    }
+
+    /** The pack's files without the region map (names, lists and creature rows only). */
+    public static Map<String, String> withoutMap(Map<String, String> files) {
+        Map<String, String> out = new TreeMap<>(files);
+        out.keySet().removeIf(DatapackMap::isMapFile);
         return out;
     }
 
@@ -118,7 +154,7 @@ public final class DatapackWriter {
         return s;
     }
 
-    /** Files now in the tool's pack (paths inside the pack, "/" separated). */
+    /** Files of the old pack folder (paths inside the pack, "/" separated). */
     public static List<String> existing(Path world) throws IOException {
         Path dir = packFolder(world);
         List<String> out = new ArrayList<>();
@@ -136,7 +172,8 @@ public final class DatapackWriter {
         if (!Files.isDirectory(packs)) return out;
         try (Stream<Path> s = Files.list(packs)) {
             for (Path pack : s.sorted().toList()) {
-                if (pack.getFileName().toString().equals(PACK)) continue;
+                String name = pack.getFileName().toString();
+                if (name.equals(PACK) || name.equals(ZIP)) continue;
                 if (Files.isDirectory(pack)) {
                     try (Stream<Path> w = Files.walk(pack)) {
                         for (Path f : w.filter(Files::isRegularFile).toList()) {
@@ -157,22 +194,51 @@ public final class DatapackWriter {
         return out;
     }
 
-    /** The files the mod reads as region data: {@code data/trikivals-creatures/regions/*.json}, {@code data/<ns>/region_spawns/*.json}. */
+    /**
+     * The files the mod reads as region data: {@code data/trikivals-creatures/regions/*.json},
+     * {@code data/<ns>/region_spawns/*.json} and the region map {@code data/trikivals-creatures/region_map/**.json}.
+     */
     static boolean isRegionData(String rel) {
-        return rel.matches("data/" + NAMESPACE + "/regions/[^/]+\\.json") || rel.matches("data/[^/]+/region_spawns/[^/]+\\.json");
+        return rel.matches("data/" + NAMESPACE + "/regions/[^/]+\\.json") || rel.matches("data/[^/]+/region_spawns/[^/]+\\.json")
+                || DatapackMap.isMapFile(rel);
     }
 
-    /** Writes the pack: new/changed files, and removes files of an earlier save that aren't needed any more. */
+    /**
+     * Writes the pack as {@code tvc-regions.zip} (through a temporary file, entries sorted, fixed times), and removes
+     * the pack folder of older versions.
+     */
     public static void write(Path world, Map<String, String> files) throws IOException {
-        Path dir = packFolder(world);
-        for (Map.Entry<String, String> e : files.entrySet()) {
-            Path f = dir.resolve(e.getKey());
-            Files.createDirectories(f.getParent());
-            Path tmp = f.resolveSibling(f.getFileName() + ".tvc-tmp");
-            Files.writeString(tmp, e.getValue(), java.nio.charset.StandardCharsets.UTF_8);
-            Backups.move(tmp, f);
+        Path zip = packZip(world);
+        Files.createDirectories(zip.getParent());
+        Path tmp = zip.resolveSibling(ZIP + ".tvc-tmp");
+        try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(Files.newOutputStream(tmp))) {
+            for (Map.Entry<String, String> e : new TreeMap<>(files).entrySet()) {
+                ZipEntry entry = new ZipEntry(e.getKey());
+                entry.setTime(ENTRY_TIME);
+                out.putNextEntry(entry);
+                out.write(e.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                out.closeEntry();
+            }
         }
-        for (String old : existing(world)) if (!files.containsKey(old)) Files.deleteIfExists(dir.resolve(old));
+        Backups.move(tmp, zip);
+        Path old = packFolder(world);
+        if (Files.isDirectory(old)) Backups.deleteTree(old);
+    }
+
+    /** The files in {@code tvc-regions.zip} (path -> text); empty when there's no zip. */
+    public static Map<String, String> readZip(Path world) throws IOException {
+        Map<String, String> out = new TreeMap<>();
+        Path zip = packZip(world);
+        if (!Files.isRegularFile(zip)) return out;
+        try (ZipFile z = new ZipFile(zip.toFile())) {
+            for (ZipEntry e : z.stream().toList()) {
+                if (e.isDirectory()) continue;
+                try (InputStream in = z.getInputStream(e)) {
+                    out.put(e.getName(), new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+        }
+        return out;
     }
 
     /** Removes moved region data from the other packs: deletes the files, or rewrites a .zip without those entries. */

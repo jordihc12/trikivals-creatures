@@ -1,6 +1,6 @@
 {
   "type": "minecraft:function",
-  "function": "trikivals-creatures-test:region_tests_g10_06_set_command",
+  "function": "trikivals-creatures-test:region_tests_g10_33_only_get_command",
   "environment": "minecraft:default",
   "structure": "minecraft:empty",
   "max_ticks": 100

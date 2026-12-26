@@ -45,11 +45,11 @@ final class EditChecks {
                 && "water_ambient".equals(creatures.byId("trikivals-creatures:dracopez").spawnGroup()));
 
         Path lib = Files.createTempDirectory("tvc-lib").resolve("library.json");
-        RegionCatalog cat = RegionCatalog.build(WorldModel.worldIds(idx.values()), WorldModel.worldCounts(idx.values()),
+        RegionCatalog cat = RegionCatalog.build(WorldModel.worldIds(WorldModel.chunkTags(idx).values()), WorldModel.worldCounts(WorldModel.chunkTags(idx).values()),
                 DatapackRegions.read(world), DatapackSpawns.read(world), creatures, lib);
         check.accept("names from the creature file", "Oc\u00e9ano Atl\u00e1ntico".equals(cat.get(Kind.REGION, "oceano_atlantico").name)
                 && "Nido de Pejelagartos".equals(cat.get(Kind.SUBREGION, "peje-nido").name));
-        WorldModel m = new WorldModel(save, idx, cat, creatures);
+        WorldModel m = new WorldModel(save, idx, WorldModel.chunkTags(idx), cat, creatures);
         String ow = Dimension.OVERWORLD;
         check.accept("counts at start", cat.get(Kind.REGION, "mallorca").chunkCount == 40 && cat.get(Kind.SUBREGION, "toledo").chunkCount == 17);
 
@@ -71,7 +71,8 @@ final class EditChecks {
                 && mallorca.chunkCount == 41);
         long partialKey = m.partial(ow).get(0);
         long notFull = idx.get(ow).chunks.values().stream().filter(c -> !WorldModel.FULL.equals(c.status())).count();
-        check.accept("partly generated chunks can't be painted", !m.paintable(ow, partialKey) && m.paintable(ow, k)
+        check.accept("every chunk can be painted, partly generated and never generated ones too (region map file)",
+                m.paintable(ow, partialKey) && m.paintable(ow, k) && m.paintable(ow, DimensionIndex.key(5000, 5000))
                 && m.partial(ow).size() == notFull && notFull == 2500 - 784);
         m.undo();
         check.accept("undo paint", m.tags(ow, 10, 10).isEmpty() && m.pendingChunks() == 0 && mallorca.chunkCount == 40);
@@ -106,7 +107,7 @@ final class EditChecks {
         cat.setFolded(Kind.SUBREGION, null, true);
         cat.get(Kind.REGION, "oceano_atlantico").visible = false;
         cat.save();
-        RegionCatalog again = RegionCatalog.build(WorldModel.worldIds(idx.values()), WorldModel.worldCounts(idx.values()),
+        RegionCatalog again = RegionCatalog.build(WorldModel.worldIds(WorldModel.chunkTags(idx).values()), WorldModel.worldCounts(WorldModel.chunkTags(idx).values()),
                 DatapackRegions.read(world), DatapackSpawns.read(world), creatures, lib);
         Entry isla2 = again.get(Kind.REGION, "isla-norte");
         check.accept("library keeps unpainted regions, groups, creatures, eyes, folds", isla2 != null && "Islas".equals(isla2.group)
@@ -122,7 +123,7 @@ final class EditChecks {
         DatapackSpawns ds = DatapackSpawns.read(w2);
         check.accept("datapack spawn files read", ds.byRegion.get("isla-norte").get(0).weight() == 7
                 && ds.bySubregion.get("toledo").equals(List.of(new SpawnRow("trikivals-creatures:pejelagarto", 0, 1, 2, List.of("jungle")))));
-        RegionCatalog third = RegionCatalog.build(WorldModel.worldIds(idx.values()), WorldModel.worldCounts(idx.values()),
+        RegionCatalog third = RegionCatalog.build(WorldModel.worldIds(WorldModel.chunkTags(idx).values()), WorldModel.worldCounts(WorldModel.chunkTags(idx).values()),
                 DatapackRegions.read(world), ds, creatures, lib);
         check.accept("world's spawn rows win", third.get(Kind.REGION, "isla-norte").spawns.get(0).weight() == 7
                 && "Islas".equals(third.get(Kind.REGION, "isla-norte").group));

@@ -4,7 +4,8 @@ import com.jordi.trikivalscreatures.entity.ModEntities;
 import com.jordi.trikivalscreatures.entity.pejelagarto.PejelagartoEntity;
 import com.jordi.trikivalscreatures.entity.pejelagarto.PejelagartoVariant;
 import com.jordi.trikivalscreatures.world.region.ChunkRegions;
-import com.jordi.trikivalscreatures.world.region.RegionAttachments;
+import com.jordi.trikivalscreatures.world.region.RegionSpawns;
+import net.minecraft.world.World;
 import net.minecraft.entity.Entity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerWorld;
@@ -55,14 +56,9 @@ public final class RegionScenes {
                             "gamerule spawn_mobs false", "gamerule advance_time false", "gamerule advance_weather false",
                             "time set noon", "weather clear", "gamemode creative @a", "tp @a 0.5 -60 0.5 0 0",
                             "kill @e[type=!player]");
-                    tagChunks(server, LAND_TAGGED_MIN_X, LAND_TAGGED_MAX_X, LAND_MIN_Z, LAND_MAX_Z,
-                            "tvcregion set tvctest_island tvctest_desert");
-                    tagChunks(server, LAND_UNTAGGED_MIN_X, LAND_UNTAGGED_MAX_X, LAND_MIN_Z, LAND_MAX_Z, "tvcregion clear");
-                    // The commands above went through /tvcregion: check they really tagged the chunks
-                    ChunkRegions corner = RegionAttachments.get(server.getOverworld().getChunk(LAND_TAGGED_MIN_X, LAND_MIN_Z));
-                    if (!corner.equals(new ChunkRegions("tvctest_island", List.of("tvctest_desert")))) {
-                        throw new IllegalStateException("tagging with /tvcregion didn't work, chunk data: " + corner);
-                    }
+                    tagChunks(LAND_TAGGED_MIN_X, LAND_TAGGED_MAX_X, LAND_MIN_Z, LAND_MAX_Z,
+                            new ChunkRegions("tvctest_island", List.of("tvctest_desert")));
+                    tagChunks(LAND_UNTAGGED_MIN_X, LAND_UNTAGGED_MAX_X, LAND_MIN_Z, LAND_MAX_Z, ChunkRegions.EMPTY);
                 })
                 .commands("gamerule spawn_mobs true");
         for (int round = 0; round < LAND_ROUNDS; round++) {
@@ -86,7 +82,7 @@ public final class RegionScenes {
                     SpawnWatcher.stop();
                     SessionContext.commands(server, "gamerule spawn_mobs false", "kill @e[type=!player]", "gamemode creative @a",
                             "tp @a 0.5 -60 0.5 0 0");
-                    tagChunks(server, LAND_TAGGED_MIN_X, LAND_TAGGED_MAX_X, LAND_MIN_Z, LAND_MAX_Z, "tvcregion clear");
+                    tagChunks(LAND_TAGGED_MIN_X, LAND_TAGGED_MAX_X, LAND_MIN_Z, LAND_MAX_Z, ChunkRegions.EMPTY);
                 });
         return s;
     }
@@ -133,8 +129,8 @@ public final class RegionScenes {
                             "fill " + x1 + " -62 " + z1 + " " + x2 + " -60 " + z2 + " minecraft:water",
                             "setblock " + centerX + " -59 " + centerZ + " minecraft:glass",
                             "tp @a " + stand + " 0 0");
-                    tagChunks(server, POOL_MIN_X, POOL_TAGGED_MAX_X, POOL_MIN_Z, POOL_MAX_Z, "tvcregion set tvctest_sea tvctest_lake");
-                    tagChunks(server, POOL_TAGGED_MAX_X + 1, POOL_MAX_X, POOL_MIN_Z, POOL_MAX_Z, "tvcregion clear");
+                    tagChunks(POOL_MIN_X, POOL_TAGGED_MAX_X, POOL_MIN_Z, POOL_MAX_Z, new ChunkRegions("tvctest_sea", List.of("tvctest_lake")));
+                    tagChunks(POOL_TAGGED_MAX_X + 1, POOL_MAX_X, POOL_MIN_Z, POOL_MAX_Z, ChunkRegions.EMPTY);
                     SpawnWatcher.start(Set.of(ModEntities.DRACOPEZ));
                 })
                 .commands("gamerule spawn_mobs true", "tick sprint 6000")
@@ -160,7 +156,7 @@ public final class RegionScenes {
                     SpawnWatcher.stop();
                     SessionContext.commands(server, "gamerule spawn_mobs false", "kill @e[type=!player]", "gamemode creative @a",
                             "setblock " + centerX + " -59 " + centerZ + " minecraft:air", "tp @a 0.5 -60 0.5 0 0");
-                    tagChunks(server, POOL_MIN_X, POOL_MAX_X, POOL_MIN_Z, POOL_MAX_Z, "tvcregion clear");
+                    tagChunks(POOL_MIN_X, POOL_MAX_X, POOL_MIN_Z, POOL_MAX_Z, ChunkRegions.EMPTY);
                 });
     }
 
@@ -210,11 +206,14 @@ public final class RegionScenes {
         c.client.options.getEntityDistanceScaling().setValue(5.0);
     }
 
-    /** Runs a /tvcregion command standing in each chunk of the box (so the real command path is used). */
-    private static void tagChunks(MinecraftServer server, int minX, int maxX, int minZ, int maxZ, String command) {
+    /**
+     * Tags every Overworld chunk of the box in memory (empty data clears them). The region map normally comes from the
+     * Region Tool's data pack; the next /reload drops these test tags.
+     */
+    private static void tagChunks(int minX, int maxX, int minZ, int maxZ, ChunkRegions regions) {
         for (int cx = minX; cx <= maxX; cx++) {
             for (int cz = minZ; cz <= maxZ; cz++) {
-                SessionContext.commands(server, "execute positioned " + (cx * 16 + 8) + " -60 " + (cz * 16 + 8) + " run " + command);
+                RegionSpawns.setChunkForTesting(World.OVERWORLD, cx, cz, regions);
             }
         }
     }

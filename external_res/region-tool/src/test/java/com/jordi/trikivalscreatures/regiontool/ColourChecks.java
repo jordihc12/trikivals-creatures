@@ -38,9 +38,9 @@ final class ColourChecks {
         Map<String, DimensionIndex> idx = new LinkedHashMap<>();
         for (Dimension d : save.dimensions) idx.put(d.id(), DimensionIndex.scan(d, null));
         CreatureCatalog creatures = CreatureCatalog.read(world);
-        RegionCatalog cat = RegionCatalog.build(WorldModel.worldIds(idx.values()), WorldModel.worldCounts(idx.values()),
+        RegionCatalog cat = RegionCatalog.build(WorldModel.worldIds(WorldModel.chunkTags(idx).values()), WorldModel.worldCounts(WorldModel.chunkTags(idx).values()),
                 DatapackRegions.read(world), DatapackSpawns.read(world), creatures, null);
-        WorldModel m = new WorldModel(save, idx, cat, creatures);
+        WorldModel m = new WorldModel(save, idx, WorldModel.chunkTags(idx), cat, creatures);
         String ow = Dimension.OVERWORLD;
 
         Entry bilbao = cat.get(Kind.SUBREGION, "bilbao");

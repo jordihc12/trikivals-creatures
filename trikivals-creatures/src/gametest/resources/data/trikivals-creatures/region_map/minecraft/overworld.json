@@ -1,0 +1,12 @@
+{
+  "_comment": "Test-only region map (tvc-tests.jar), tests G10-31 and G10-32. Rows are [z, fromX, toX] in chunks. Broken ON PURPOSE: tvctest_sea's row 1 overlaps tvctest_island (chunk 5002), its rows 2-3 are bad, tvctest_nowhere isn't in regions.json.",
+  "regions": {
+    "tvctest_island":  [[5000, 5000, 5002]],
+    "tvctest_sea":     [[5000, 5002, 5003], [5001, 9, 3], [5000, 7]],
+    "tvctest_nowhere": [[6000, 0, 0]]
+  },
+  "subregions": {
+    "tvctest_nest": [[5000, 5001, 5001]],
+    "tvctest_lone": [[5001, 5000, 5000]]
+  }
+}

@@ -10,8 +10,8 @@ ANTES DE EMPEZAR
 ----------------
 1. Abre el mundo una vez en Minecraft con el mod TrikiVals Creatures 1.2.0 o posterior. El mod
    deja en el mundo el archivo que la herramienta necesita para conocer las criaturas.
-2. Cierra el mundo en Minecraft (o para el servidor). La herramienta no guarda mientras
-   Minecraft lo tiene abierto.
+2. La herramienta solo escribe un archivo, datapacks\tvc-regions.zip: no toca los chunks del
+   mundo, así que puedes guardar aunque el mundo esté abierto en Minecraft.
 3. La primera vez, mejor prueba con una COPIA del mundo.
 
 
@@ -45,10 +45,24 @@ FILTRO (F)
 GUARDAR
 -------
 - Guardar (Ctrl+S): primero ves un resumen, luego se hace una copia de seguridad y se escribe
-  en el mundo.
-- Vuelve a abrir el mundo en Minecraft (o escribe /reload) para ver los cambios.
+  datapacks\tvc-regions.zip en el mundo. Ahí van las regiones pintadas y las criaturas.
+- En tu propio mundo: escribe /reload en Minecraft para ver los cambios.
+- Se puede pintar cualquier chunk, también los que aún no se han generado.
 - Las copias de seguridad están en Archivo > Copias de Seguridad (se guardan las 5 últimas de
   cada mundo). Desde ahí puedes restaurar.
+
+
+MUNDO EN UN SERVIDOR
+--------------------
+1. Descarga del servidor (en una carpeta con el level.dat del mundo): las carpetas region
+   (region, DIM-1\region, DIM1\region), datapacks\tvc-regions.zip si ya existe, y
+   trikivals-creatures\region-tool-creatures.json. Las carpetas region solo hace falta
+   volver a bajarlas para ver zonas nuevas exploradas.
+2. Abre esa copia en la herramienta, pinta, pon las criaturas y Guarda.
+3. Sube datapacks\tvc-regions.zip a la carpeta datapacks del mundo en el servidor
+   (sustituye el anterior).
+4. Escribe /reload en la consola del servidor (o en el juego, como operador).
+   Con /tvcregion get ves las regiones y las criaturas del chunk donde estás.
 
 
 AYUDA

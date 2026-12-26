@@ -1,0 +1,4 @@
+{
+  "_comment": "Test-only, broken ON PURPOSE (test G10-32): a map file must be region_map/<namespace>/<dimension>.json.",
+  "regions": { "tvctest_island": [[5000, 0, 0]] }
+}

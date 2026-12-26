@@ -66,6 +66,11 @@ public final class UiCheck {
             w.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
         }
         System.setProperty("tvc.regiontool.data", new File(out, "appdata").getAbsolutePath());
+        // the test world was tagged with the old /tvcregion set (tags in the chunks): give it its region map first
+        // (tvc-regions.zip), as the tool's first save would, so the walkthrough starts with nothing unsaved
+        com.jordi.trikivalscreatures.regiontool.save.WorldSaver.save(world,
+                com.jordi.trikivalscreatures.regiontool.save.WorldSaver.plan(SaveChecks.open(world)), s -> { });
+        com.jordi.trikivalscreatures.regiontool.save.Backups.clearWorld(world);
         // Go To position reading (no window needed)
         check("Go To reads 'x, z', 'x z', F3 'x y z', decimals; rejects text", java.util.Arrays.equals(Dialogs.parsePosition("-1250, 340"), new long[]{-1250, 340})
                 && java.util.Arrays.equals(Dialogs.parsePosition("12 -7"), new long[]{12, -7})
@@ -344,9 +349,15 @@ public final class UiCheck {
         JDialog sum = waitDialog();
         shot(sum, "27-save-summary");
         clickButton(sum, Texts.t("save.button"), 0);
-        Thread.sleep(3000);
-        check("Ctrl+S saves: nothing pending, written to disk", window.model().pendingChunks() == 0
-                && "mallorca".equals(SaveChecks.open(world).tags(Dimension.OVERWORLD, 13, 13).region()));
+        JDialog savedBox = waitDialog();
+        shot(savedBox, "27b-saved-upload-steps");
+        check("after saving: where tvc-regions.zip is and the upload steps", find(savedBox, AbstractButton.class,
+                b -> Texts.t("saved.openFolder").equals(b.getText())) != null);
+        clickButton(savedBox, Texts.t("dialog.ok"), 0);
+        Thread.sleep(1000);
+        check("Ctrl+S saves: nothing pending, written to tvc-regions.zip (chunks untouched)", window.model().pendingChunks() == 0
+                && "mallorca".equals(SaveChecks.open(world).tags(Dimension.OVERWORLD, 13, 13).region())
+                && java.nio.file.Files.isRegularFile(world.resolve("datapacks/tvc-regions.zip")));
         shot("28-saved");
         click(centre(window.getJMenuBar().getMenu(0)), InputEvent.BUTTON1_DOWN_MASK);
         Thread.sleep(400);

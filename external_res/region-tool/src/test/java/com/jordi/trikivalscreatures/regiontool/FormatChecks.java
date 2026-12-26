@@ -55,8 +55,8 @@ public final class FormatChecks {
         for (DimensionIndex d : idx.values()) d.countUsage(r, s);
         check("region counts", r.equals(Map.of("mallorca", 40, "oceano_atlantico", 36)), r.toString());
         check("subregion counts", s.equals(Map.of("peje-nido", 8, "bilbao", 4, "toledo", 17, "lago_hylia", 4, "rio_ter", 4)), s.toString());
-        RegionCatalog cat = RegionCatalog.build(com.jordi.trikivalscreatures.regiontool.edit.WorldModel.worldIds(idx.values()),
-                com.jordi.trikivalscreatures.regiontool.edit.WorldModel.worldCounts(idx.values()), DatapackRegions.read(world),
+        RegionCatalog cat = RegionCatalog.build(com.jordi.trikivalscreatures.regiontool.edit.WorldModel.worldIds(com.jordi.trikivalscreatures.regiontool.edit.WorldModel.chunkTags(idx).values()),
+                com.jordi.trikivalscreatures.regiontool.edit.WorldModel.worldCounts(com.jordi.trikivalscreatures.regiontool.edit.WorldModel.chunkTags(idx).values()), DatapackRegions.read(world),
                 com.jordi.trikivalscreatures.regiontool.data.DatapackSpawns.read(world),
                 com.jordi.trikivalscreatures.regiontool.data.CreatureCatalog.read(world), null);
         check("catalog", cat.entries(RegionCatalog.Kind.REGION).size() == 2 && cat.entries(RegionCatalog.Kind.SUBREGION).size() == 5, "");

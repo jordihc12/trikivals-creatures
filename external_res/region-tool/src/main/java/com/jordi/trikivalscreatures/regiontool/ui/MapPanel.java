@@ -70,6 +70,12 @@ public final class MapPanel extends JComponent {
     private Consumer<long[]> onHover = h -> { };
     private Runnable onZoom = () -> { };
     private Runnable onNoBrush = () -> { };
+    private Runnable onAreaTooBig = () -> { };
+    /**
+     * Largest Area rectangle (512 x 512 chunks = 8192 x 8192 blocks). Since every chunk can be painted (also never
+     * generated ones), a rectangle dragged far out at a low zoom would otherwise tag millions of chunks.
+     */
+    public static final int MAX_AREA_CHUNKS = 512 * 512;
 
     private int dragStartX, dragStartY;
     private double dragCenterX, dragCenterZ;
@@ -219,6 +225,12 @@ public final class MapPanel extends JComponent {
                 }
                 if (areaActive) {
                     areaActive = false;
+                    long w = Math.abs((long) areaX1 - areaX0) + 1, h = Math.abs((long) areaZ1 - areaZ0) + 1;
+                    if (w * h > MAX_AREA_CHUNKS) {
+                        repaint();
+                        onAreaTooBig.run();
+                        return;
+                    }
                     WorldModel.ChunkCommand area = model.new ChunkCommand(dim);
                     if (!areaErase) area.painted = brush;
                     for (int z = Math.min(areaZ0, areaZ1); z <= Math.max(areaZ0, areaZ1); z++) {
@@ -318,6 +330,9 @@ public final class MapPanel extends JComponent {
 
     /** Called when the user paints with the Brush tool but no brush is picked. */
     public void setOnNoBrush(Runnable r) { onNoBrush = r; }
+
+    /** Called when an Area rectangle is bigger than {@link #MAX_AREA_CHUNKS} (nothing is painted). */
+    public void setOnAreaTooBig(Runnable r) { onAreaTooBig = r; }
 
     // ---- filter (step 4) ----
 

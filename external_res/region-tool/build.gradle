@@ -3,6 +3,7 @@
 //   gradlew.bat run -Pworld="C:\...\saves\MyWorld"
 //   gradlew.bat jar                       -> build/libs/region-tool.jar (double-click or run-region-tool.bat)
 //   gradlew.bat checkFormats              -> reading/writing checks against test-world/ (see README)
+//   gradlew.bat checkSave                 -> saving checks on small worlds they build themselves (also run by build)
 //   gradlew.bat packageZip                -> build/dist/TrikiVals-Region-Tool-<version>.zip (portable, Java included)
 //   gradlew.bat packageInstaller          -> build/dist/installer/*.msi (needs the WiX Toolset 3 on the PATH)
 plugins {
@@ -88,6 +89,23 @@ tasks.register('checkFormats', JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = 'com.jordi.trikivalscreatures.regiontool.FormatChecks'
 	args file('test-world').absolutePath
+}
+
+tasks.register('checkSave', JavaExec) {
+	group = 'verification'
+	description = 'Saving checks (tvc-regions.zip, region map) on small worlds built by the check itself; no test-world needed.'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.jordi.trikivalscreatures.regiontool.SaveChecks'
+	systemProperty 'java.awt.headless', 'true'
+}
+
+// The checks are plain programs (main methods), not JUnit tests: Gradle 9's test task would find no tests and fail
+// the build. It stays empty; `check` (and so `build`) runs the saving checks instead.
+tasks.named('test') {
+	failOnNoDiscoveredTests = false
+}
+tasks.named('check') {
+	dependsOn 'checkSave'
 }
 
 tasks.register('uiCheck', JavaExec) {

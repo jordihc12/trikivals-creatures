@@ -5,9 +5,10 @@ Desktop tool (MCA Selector style) for the TrikiVals Creatures mod: open a world 
 Design and decisions: project doc `claude/region-tool.md`.
 
 **Status: step 4 of 6 (filter with region and creature modes, map tooltip, "Aparece aqui", region names, automatic colours and patterns).** It opens a world, renders the map of every dimension, shows the region
-data already in the chunks (written in game with `/tvcregion` or painted here), lets you create regions
-and subregions (with their creatures), paint them, and save everything into the world (chunks + the
-`tvc-regions` datapack), with backups. Regions, groups and creature rows are also kept in the tool's library.
+data of the world (its region map, or old tags in the chunks), lets you create regions and subregions (with their
+creatures), paint them, and save everything into one file, `datapacks/tvc-regions.zip`, with backups. Since
+2026-12-18 (project doc `claude/region-map-file.md`) the chunks are never written: the zip holds the region map too,
+so it can be uploaded to a server and applied with `/reload`. Regions, groups and creature rows are also kept in the tool's library.
 Step 4 adds the filter (regions, sub-regions, groups, or one creature), the map tooltip, "Aparece aqui" in the
 right bar, region names on the map, automatic colours and sub-region patterns.
 
@@ -24,8 +25,16 @@ or build the jar once and double-click it (or use `run-region-tool.bat`):
 ```
 .\gradlew.bat jar          # -> build\libs\region-tool.jar
 ```
-Leave the world in Minecraft (or stop the server) before saving: the tool refuses to save while the game has
-the world open.
+Saving only writes `datapacks/tvc-regions.zip`, so the world can stay open in Minecraft, and it can be a
+downloaded copy of a server's world (see "A world on a server").
+
+## A world on a server
+1. Download from the server: the world's `region` folders (`region`, `DIM-1\region`, `DIM1\region`; only needed
+   again to see newly explored land, an old copy is fine for painting), `datapacks\tvc-regions.zip` (if it exists)
+   and `trikivals-creatures\region-tool-creatures.json`, into a folder with the world's `level.dat`.
+2. Open that copy in the tool, paint, set the creatures, Save.
+3. Upload `datapacks\tvc-regions.zip` into the server world's `datapacks` folder (replace the old one).
+4. Run `/reload` on the server (console, or in game as an op). `/tvcregion get` shows a chunk's regions and spawns.
 
 ## Using it
 - **At start** (and after **File > Close World**, `Ctrl+W`): the "Abre un mundo" pop-up, with the 5 recent
@@ -68,22 +77,30 @@ the world open.
   keeps its own selection).
 - The top bar counts what's unsaved (chunks, and region names / creature rows).
 - **Saving** (`Guardar` in the top bar, File > Save, `Ctrl+S`):
-  - Refused while Minecraft (or a server) has the world open: the tool takes the world's `session.lock`, and keeps it
-    while writing so the game can't open the world halfway.
-  - A summary first (chunks and region files per dimension, the region list, the creature files, data moved from
-    other datapacks, warnings), then a backup, then the writing, then every saved chunk is read back and checked.
-    Any error puts the backup back.
-  - Chunks: only `fabric:attachments` -> `trikivals-creatures:regions` changes; the rest of the chunk is read from
-    disk at save time and kept, untouched chunks keep their exact bytes, each chunk keeps its compression (LZ4 chunks
-    are written back as zlib, which Minecraft reads too). New files are swapped in only when complete.
-  - Datapack `datapacks/tvc-regions/` (the tool owns it): `pack.mcmeta`, `regions.json` with the regions and
-    sub-regions used on chunks, and a spawn file for **every** creature, all with `"replace": true` (a creature
-    without rows gets an empty file, so the mod's example entries never apply). Region data in other datapacks is
-    moved here and removed from them (a .zip pack is rewritten without those files).
+  - Allowed while Minecraft has the world open: only `datapacks/tvc-regions.zip` is written, never a chunk.
+    `/reload` in the game (or on the server) applies it.
+  - A summary first (tagged chunks per dimension and how many changed, the region list, the creature files, data
+    moved from other datapacks, warnings), then a backup, then the zip is written (through a temporary file) and
+    read back. Any error puts the backup back. Afterwards a pop-up says where the zip is (Abrir Carpeta) and how to
+    put it on a server.
+  - `tvc-regions.zip` (the tool owns it; entries sorted with fixed times, so the same data gives the same file):
+    `pack.mcmeta`, `regions.json` with the regions and sub-regions used on chunks, a spawn file for **every**
+    creature, and the **region map**, `data/trikivals-creatures/region_map/<namespace>/<dimension>.json` per
+    dimension with tagged chunks (`{"replace": true, "regions": {"id": [[z, fromX, toX], ...]}, "subregions": {...}}`,
+    rows sorted, neighbouring chunks merged), all with `"replace": true` (a creature without rows gets an empty
+    file, so the mod's example entries never apply). Region data in other datapacks (region lists, spawn files and
+    region maps) is moved here and removed from them (a .zip pack is rewritten without those files). The
+    `tvc-regions` folder of older tool versions is replaced by the zip.
+  - Every chunk can be painted, also partly generated and never generated ones (decision 4 of the region map note).
+    One Area rectangle is limited to 512 x 512 chunks.
+  - Worlds tagged the old way (tags inside the chunks, e.g. the old `/tvcregion set`) and with no region map yet:
+    those tags are imported as unsaved changes and go into the zip on the next save. The chunks keep their old
+    attachment (the mod doesn't read it any more).
   - Closing, opening another world, Reload with unsaved changes: Save / Don't Save / Cancel.
 - **Backups** (File > Backups): in the tool's data folder, `backups/<world>-<id>/<date-time>/`, the last 5 of
-  each world. Restore (the world must be closed in Minecraft; the current state is backed up first, so a restore
-  can be undone; the world is read again), Open Folder, Clear This World's, Clear All.
+  each world. Restore (the current state is backed up first, so a restore can be undone; the world is read again;
+  only backups of older versions that hold region files need the world closed in Minecraft), Open Folder, Clear
+  This World's, Clear All.
 - **Menu bar** (the top-bar buttons stay too); every item shows its shortcut, and Help > Keyboard Shortcuts
   (`F1`) lists them all:
   - **File**: Open World (`Ctrl+O`), Open Recent (last 5 worlds, Clear List), Dimension (`Ctrl+1/2/3`),
@@ -188,8 +205,10 @@ Windows, with the JDK 21 that runs Gradle (`jpackage` comes with it):
 ## Checks (for development)
 - `.\gradlew.bat checkFormats`: reads `test-world\` and checks the region data, NBT read/write, LZ4,
   rendering, JSON, and the editing model (ids from names, brush rules, undo/redo, create/edit/delete,
-  library, creature file and datapack spawn files), and saving on a temporary copy of the world (lock, backup,
-  untouched chunks byte-identical, datapack, moving other packs' data, rollback, 5 backups, restore), and
+  library, creature file and datapack spawn files), saving (`SaveChecks`, on small worlds it builds itself, no
+  test world needed: old chunk tags imported, saving with the world open, region files untouched, the zip and its
+  region map, rows merged, the same data gives the same zip, moving other packs' data and maps, rollback, 5
+  backups, restore; run alone with `java ... SaveChecks`), and
   "Aparece aqui" (`SpawnChecks`: the mod's example data, the testing guide's G10-7/8/9 cases, ties). Prints
   PASS/FAIL. `test-world\` itself is never written.
 - `.\gradlew.bat uiCheck`: opens a copy of `test-world\` (in `build\ui-check\world\`) in the tool and clicks
@@ -212,10 +231,12 @@ with the mod, after `/forceload add` of the same area.
 - `world/`: save + dimensions, the scan of every chunk's region data (`DimensionIndex`), `ChunkTags`
   (the mod's attachment format), extra details for one chunk.
 - `render/`: block colours, biome tints, the terrain renderer (one 512 x 512 image per region file), tile cache.
-- `data/`: JSON, settings, the creature file, the world's datapack (names, spawn files), the region catalog +
+- `data/`: JSON, settings, the creature file, the world's datapack (names, spawn files, the region map
+  `DatapackMap`), the region catalog +
   library, creature rows, `SpawnResolver` (which creatures spawn in a chunk, the mod's rule).
-- `save/`: world lock, backups, region file writer, datapack writer, the save/restore steps (`WorldSaver`).
-- `edit/`: the world model (changes in memory on top of the scan, counts), undo history, ids from names.
+- `save/`: backups, the datapack writer (`tvc-regions.zip`), the save/restore steps (`WorldSaver`), the world lock
+  (only for restoring old backups). `RegionWriter` (writing chunks) is no longer used since 2026-12-18.
+- `edit/`: the world model (changes in memory on top of the region map, counts), undo history, ids from names.
 - `ui/`: theme, texts (`resources/lang/es.properties`, `en.properties`), main window, menu bar (`Menus`) and
   shortcuts (`Shortcuts`), start pop-up (`StartDialog`), folder picker (`FolderPicker`, JavaFX), Backups window (`BackupsDialog`), Settings pop-up (`SettingsDialog`), the filter control (`FilterPicker`), live theme colours (`Theme`), map (tools, brush), lists, chunk bar, the Create/Edit pop-up, Go To / Shortcuts / About
   (`Dialogs`), small themed controls.

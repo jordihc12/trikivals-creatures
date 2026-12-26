@@ -8,7 +8,9 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.collection.Pool;
 import net.minecraft.util.collection.Weighted;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.WorldView;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.world.ServerWorldAccess;
+import net.minecraft.world.World;
 import net.minecraft.world.biome.SpawnSettings;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,8 +25,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Natural spawning of our creatures by region / subregion (instead of biomes).
  * <ul>
- *     <li>Data: the region list + every creature's spawn entries, loaded by {@link RegionDataLoader} (and on
- *     {@code /reload}). Replaced as a whole, so the caches below start empty after every reload.</li>
+ *     <li>Data: the region list, every creature's spawn entries and the region map (which chunks have which
+ *     regions), loaded by {@link RegionDataLoader} (and on {@code /reload}). Replaced as a whole, so the caches below
+ *     start empty after every reload.</li>
  *     <li>Weights, most specific match wins: if any of the chunk's subregions has an entry for the creature, the
  *     highest of those weights counts (ties: the first entry in the file); otherwise the chunk's region entry.
  *     {@code weight 0} = no spawning there.</li>
@@ -44,12 +47,14 @@ public final class RegionSpawns {
     private static final class Snapshot {
         final RegionList list;
         final Map<EntityType<?>, List<RegionSpawnEntry>> spawns;
+        final RegionMap map;
         final Map<CacheKey, List<Weighted<SpawnSettings.SpawnEntry>>> added = new ConcurrentHashMap<>();
         final Map<CacheKey, Map<Pool<SpawnSettings.SpawnEntry>, Pool<SpawnSettings.SpawnEntry>>> merged =
                 new ConcurrentHashMap<>();
 
-        Snapshot(RegionList list, Map<EntityType<?>, List<RegionSpawnEntry>> spawns) {
+        Snapshot(RegionList list, Map<EntityType<?>, List<RegionSpawnEntry>> spawns, RegionMap map) {
             this.list = list;
+            this.map = map;
             Map<EntityType<?>, List<RegionSpawnEntry>> copy = new LinkedHashMap<>();
             spawns.forEach((type, entries) -> copy.put(type, List.copyOf(entries)));
             this.spawns = Collections.unmodifiableMap(copy);
@@ -60,17 +65,36 @@ public final class RegionSpawns {
     // this cap only protects against another mod handing out a new list on every call
     private static final int MAX_MERGED_PER_KEY = 256;
 
-    private static volatile Snapshot data = new Snapshot(RegionList.EMPTY, Map.of());
+    private static volatile Snapshot data = new Snapshot(RegionList.EMPTY, Map.of(), RegionMap.EMPTY);
 
     private RegionSpawns() {}
 
     /** Replaces all region data (called by the loader after a (re)load). Clears the caches. */
-    public static void apply(RegionList list, Map<EntityType<?>, List<RegionSpawnEntry>> spawns) {
-        data = new Snapshot(list, spawns);
+    public static void apply(RegionList list, Map<EntityType<?>, List<RegionSpawnEntry>> spawns, RegionMap map) {
+        data = new Snapshot(list, spawns, map);
     }
 
     public static RegionList regionList() {
         return data.list;
+    }
+
+    public static RegionMap regionMap() {
+        return data.map;
+    }
+
+    /** Region data of the chunk that holds a position, in a world (from the region map). */
+    public static ChunkRegions regionsAt(World world, BlockPos pos) {
+        return data.map.at(world.getRegistryKey().getValue(), pos);
+    }
+
+    /**
+     * For the game tests only: changes one chunk's data in memory (empty data removes it). Never saved; the next
+     * {@code /reload} or restart reloads the map from the data packs. Clears the caches.
+     */
+    public static synchronized void setChunkForTesting(RegistryKey<World> dimension, int chunkX, int chunkZ,
+                                                       ChunkRegions regions) {
+        Snapshot old = data;
+        data = new Snapshot(old.list, old.spawns, old.map.with(dimension.getValue(), chunkX, chunkZ, regions));
     }
 
     /** The loaded entries of one creature (all data packs merged, the mod's own included); empty if none. */
@@ -92,9 +116,10 @@ public final class RegionSpawns {
         return resolve(data, type, regions);
     }
 
-    /** Same as above, for the chunk at a position (EMPTY region data if the chunk isn't loaded). */
-    public static @Nullable Resolved resolve(EntityType<?> type, WorldView world, BlockPos pos) {
-        return resolve(type, RegionAttachments.at(world, pos));
+    /** Same as above, for the chunk at a position. */
+    public static @Nullable Resolved resolve(EntityType<?> type, ServerWorldAccess world, BlockPos pos) {
+        Snapshot snapshot = data;
+        return resolve(snapshot, type, snapshot.map.at(world.toServerWorld().getRegistryKey().getValue(), pos));
     }
 
     /**
@@ -156,7 +181,7 @@ public final class RegionSpawns {
         if (snapshot.spawns.isEmpty()) {
             return vanilla;
         }
-        ChunkRegions regions = RegionAttachments.at(world, pos);
+        ChunkRegions regions = snapshot.map.at(world.getRegistryKey().getValue(), pos);
         if (regions.isEmpty()) {
             return vanilla;
         }

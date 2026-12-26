@@ -6,16 +6,19 @@ import com.jordi.trikivalscreatures.entity.dracopez.DracoPezEntity;
 import com.jordi.trikivalscreatures.entity.pejelagarto.PejelagartoEntity;
 import com.jordi.trikivalscreatures.entity.pejelagarto.PejelagartoVariant;
 import com.jordi.trikivalscreatures.test.TestHelper.Claim;
+import com.mojang.brigadier.tree.CommandNode;
 import com.jordi.trikivalscreatures.world.region.ChunkRegions;
-import com.jordi.trikivalscreatures.world.region.RegionAttachments;
 import com.jordi.trikivalscreatures.world.region.RegionDataLoader;
+import com.jordi.trikivalscreatures.world.region.RegionMap;
 import com.jordi.trikivalscreatures.world.region.RegionSpawns;
 import net.minecraft.entity.SpawnGroup;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.registry.RegistryKey;
+import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.TestContext;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.collection.Weighted;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
@@ -39,7 +42,10 @@ import java.util.function.Consumer;
  *     <li>Pejelagarto: region tvctest_island 20 (default group); tvctest_nest 50, group 2-2; tvctest_desert 30,
  *     variants sand; tvctest_block 0; tvctest_lone 15; two broken entries (on purpose).</li>
  *     <li>DracoPez: region tvctest_sea 6; tvctest_lake 10, group 2-4.</li>
+ *     <li>Region map ({@code region_map/minecraft/overworld.json}, {@code the_nether.json}, {@code no_dimension.json}):
+ *     chunks on rows z 5000-5001 (far from the claimed chunks on z 4000), with broken parts on purpose (G10-32).</li>
  * </ul>
+ * Tests tag their claimed chunk in memory ({@link Claim#set}); the real region map comes from data packs.
  * Each test works in its own far-away chunk (see {@link TestHelper#claimChunk}).
  */
 public class RegionTests {
@@ -74,7 +80,7 @@ public class RegionTests {
         return definition.spawnRules().maxGroup();
     }
 
-    //region DATA AND COMMANDS
+    //region DATA
     /** G10-1: the region data (mod + test pack) is loaded; the two broken test entries were reported and skipped. */
     public void g10_01_data_loaded(TestContext ctx) {
         String step = "G10-1";
@@ -97,20 +103,7 @@ public class RegionTests {
 
     /** G10-4: a chunk nobody tagged has no region data. */
     public void g10_04_fresh_chunk_has_no_data(TestContext ctx) {
-        inChunk(ctx, c -> {
-            TestHelper.check(ctx, "G10-4", c.regions().isEmpty(), "fresh chunk has data: " + c.regions());
-            TestHelper.check(ctx, "G10-4", !c.chunk().hasAttached(RegionAttachments.REGIONS), "fresh chunk has the attachment");
-        });
-    }
-
-    /** G10-6: /tvcregion set writes the region and subregions on the chunk you stand in. */
-    public void g10_06_set_command(TestContext ctx) {
-        inChunk(ctx, c -> {
-            c.command("tvcregion set " + ISLAND + " " + NEST + " " + DESERT);
-            TestHelper.checkEquals(ctx, "G10-6", new ChunkRegions(ISLAND, List.of(NEST, DESERT)), c.regions(), "chunk data after set");
-            c.command("tvcregion set " + SEA);
-            TestHelper.checkEquals(ctx, "G10-6", new ChunkRegions(SEA, List.of()), c.regions(), "set replaces everything");
-        });
+        inChunk(ctx, c -> TestHelper.check(ctx, "G10-4", c.regions().isEmpty(), "fresh chunk has data: " + c.regions()));
     }
 
     /** G10-7: what /tvcregion get shows: weight, group and variants of the entry that counts. */
@@ -136,17 +129,15 @@ public class RegionTests {
         ctx.complete();
     }
 
-    /** G10-8: removing / adding subregions; the highest subregion weight counts. */
+    /** G10-8: the highest subregion weight counts (changing the chunk's subregions changes the weight). */
     public void g10_08_highest_subregion_wins(TestContext ctx) {
         inChunk(ctx, c -> {
             String step = "G10-8";
-            c.command("tvcregion set " + ISLAND + " " + NEST + " " + DESERT);
+            c.set(new ChunkRegions(ISLAND, List.of(NEST, DESERT)));
             TestHelper.checkEquals(ctx, step, 50, weight(c), "nest (50) and desert (30)");
-            c.command("tvcregion remove " + NEST);
-            TestHelper.checkEquals(ctx, step, new ChunkRegions(ISLAND, List.of(DESERT)), c.regions(), "chunk data after remove");
+            c.set(new ChunkRegions(ISLAND, List.of(DESERT)));
             TestHelper.checkEquals(ctx, step, 30, weight(c), "desert only");
-            c.command("tvcregion add " + BLOCK);
-            TestHelper.checkEquals(ctx, step, new ChunkRegions(ISLAND, List.of(DESERT, BLOCK)), c.regions(), "chunk data after add");
+            c.set(new ChunkRegions(ISLAND, List.of(DESERT, BLOCK)));
             TestHelper.checkEquals(ctx, step, 30, weight(c), "desert (30) beats block (0)");
         });
     }
@@ -154,44 +145,11 @@ public class RegionTests {
     /** G10-9: a weight-0 subregion stops spawning inside a region (also in the real spawn list). */
     public void g10_09_weight_zero_blocks(TestContext ctx) {
         inChunk(ctx, c -> {
-            c.command("tvcregion set " + ISLAND + " " + BLOCK);
+            c.set(new ChunkRegions(ISLAND, List.of(BLOCK)));
             TestHelper.checkEquals(ctx, "G10-9", 0, weight(c), "weight with " + BLOCK);
             Weighted<SpawnSettings.SpawnEntry> entry = TestHelper.entryFor(
                     TestHelper.spawnList(c.world(), SpawnGroup.CREATURE, c.surface()), ModEntities.PEJELAGARTO);
             TestHelper.check(ctx, "G10-9", entry == null, "Pejelagarto is in the spawn list despite weight 0: " + TestHelper.describe(entry));
-        });
-    }
-
-    /** G10-10: ids that aren't in regions.json are refused and nothing changes. */
-    public void g10_10_unknown_ids_refused(TestContext ctx) {
-        inChunk(ctx, c -> {
-            c.command("tvcregion set " + ISLAND + " " + NEST);
-            ChunkRegions before = c.regions();
-            c.command("tvcregion set tvctest_narnia");
-            c.command("tvcregion set " + ISLAND + " tvctest_narnia");
-            c.command("tvcregion add tvctest_narnia");
-            TestHelper.checkEquals(ctx, "G10-10", before, c.regions(), "chunk data after commands with unknown ids");
-        });
-    }
-
-    /** G10-11: adding a subregion twice and removing one the chunk doesn't have are refused. */
-    public void g10_11_add_twice_remove_missing(TestContext ctx) {
-        inChunk(ctx, c -> {
-            c.command("tvcregion set " + ISLAND + " " + NEST);
-            c.command("tvcregion add " + NEST);
-            TestHelper.checkEquals(ctx, "G10-11", List.of(NEST), c.regions().subregions(), "subregions after adding nest twice");
-            c.command("tvcregion remove " + LAKE);
-            TestHelper.checkEquals(ctx, "G10-11", new ChunkRegions(ISLAND, List.of(NEST)), c.regions(), "chunk data after removing a missing subregion");
-        });
-    }
-
-    /** G10-12: /tvcregion clear removes everything (the attachment itself too). */
-    public void g10_12_clear(TestContext ctx) {
-        inChunk(ctx, c -> {
-            c.command("tvcregion set " + ISLAND + " " + NEST);
-            c.command("tvcregion clear");
-            TestHelper.check(ctx, "G10-12", c.regions().isEmpty(), "data after clear: " + c.regions());
-            TestHelper.check(ctx, "G10-12", !c.chunk().hasAttached(RegionAttachments.REGIONS), "attachment still there after clear");
         });
     }
 
@@ -202,13 +160,69 @@ public class RegionTests {
         Claim overworld = TestHelper.claimChunk(ctx.getWorld());
         try {
             inChunk(ctx, nether, c -> {
-                c.command("tvcregion set " + ISLAND + " " + LONE);
+                c.set(new ChunkRegions(ISLAND, List.of(LONE)));
                 TestHelper.checkEquals(ctx, "G10-14", new ChunkRegions(ISLAND, List.of(LONE)), c.regions(), "Nether chunk data");
                 TestHelper.check(ctx, "G10-14", overworld.regions().isEmpty(), "an Overworld chunk got the Nether's data");
             });
         } finally {
             TestHelper.release(overworld);
         }
+    }
+    //endregion
+
+    //region REGION MAP FILES AND COMMAND
+    private static final Identifier OVERWORLD = World.OVERWORLD.getValue();
+    private static final int MAP_Z = 5000;
+
+    /** G10-31: the region map files are loaded: rows are inclusive, subregions stack, each dimension has its own file. */
+    public void g10_31_map_file_loaded(TestContext ctx) {
+        String step = "G10-31";
+        RegionMap map = RegionSpawns.regionMap();
+        TestHelper.checkEquals(ctx, step, new ChunkRegions(ISLAND, List.of()), map.get(OVERWORLD, 5000, MAP_Z), "chunk 5000 (first of the row)");
+        TestHelper.checkEquals(ctx, step, new ChunkRegions(ISLAND, List.of(NEST)), map.get(OVERWORLD, 5001, MAP_Z), "chunk 5001 (region + subregion rows)");
+        TestHelper.checkEquals(ctx, step, new ChunkRegions(ISLAND, List.of()), map.get(OVERWORLD, 5002, MAP_Z), "chunk 5002 (last of the row, toX is included)");
+        TestHelper.checkEquals(ctx, step, new ChunkRegions(SEA, List.of()), map.get(OVERWORLD, 5003, MAP_Z), "chunk 5003 (another region)");
+        TestHelper.checkEquals(ctx, step, ChunkRegions.EMPTY, map.get(OVERWORLD, 5005, MAP_Z), "chunk 5005 (not in any row)");
+        TestHelper.checkEquals(ctx, step, new ChunkRegions(null, List.of(LONE)), map.get(OVERWORLD, 5000, MAP_Z + 1), "subregion without a region");
+        TestHelper.checkEquals(ctx, step, new ChunkRegions(SEA, List.of(LAKE)), map.get(World.NETHER.getValue(), 5000, MAP_Z), "Nether file");
+        TestHelper.checkEquals(ctx, step, ChunkRegions.EMPTY, map.get(World.NETHER.getValue(), 5001, MAP_Z), "Overworld rows don't reach the Nether");
+
+        RegionSpawns.Resolved nest = RegionSpawns.resolve(ModEntities.PEJELAGARTO, map.get(OVERWORLD, 5001, MAP_Z));
+        TestHelper.check(ctx, step, nest != null && nest.weight() == 50, "Pejelagarto on the file's nest chunk should resolve to 50, got "
+                + (nest == null ? "nothing" : nest.weight()));
+        ctx.complete();
+    }
+
+    /** G10-32: broken parts of the map files are reported; a chunk in two regions keeps the first one. */
+    public void g10_32_map_file_warnings(TestContext ctx) {
+        String step = "G10-32";
+        List<String> warnings = RegionDataLoader.lastWarnings();
+        TestHelper.check(ctx, step, warnings.stream().anyMatch(w -> w.contains("both region '" + ISLAND + "' and '" + SEA + "'")),
+                "no warning for the chunk in two regions; warnings: " + warnings);
+        TestHelper.checkEquals(ctx, step, new ChunkRegions(ISLAND, List.of()), RegionSpawns.regionMap().get(OVERWORLD, 5002, MAP_Z),
+                "the chunk in two regions keeps the first");
+        TestHelper.check(ctx, step, warnings.stream().anyMatch(w -> w.contains("is greater than toX")),
+                "no warning for the row with fromX > toX; warnings: " + warnings);
+        TestHelper.check(ctx, step, warnings.stream().anyMatch(w -> w.contains("must be [z, fromX, toX]")),
+                "no warning for the row with two numbers; warnings: " + warnings);
+        TestHelper.check(ctx, step, warnings.stream().anyMatch(w -> w.contains("tvctest_nowhere isn't in regions.json")),
+                "no warning for the unknown id; warnings: " + warnings);
+        TestHelper.check(ctx, step, warnings.stream().anyMatch(w -> w.contains("no_dimension") && w.contains("must be region_map/")),
+                "no warning for the file outside a dimension folder; warnings: " + warnings);
+        ctx.complete();
+    }
+
+    /** G10-33: only /tvcregion get is left (regions are painted in the Region Tool). */
+    public void g10_33_only_get_command(TestContext ctx) {
+        String step = "G10-33";
+        CommandNode<ServerCommandSource> root = ctx.getWorld().getServer().getCommandManager().getDispatcher().getRoot();
+        CommandNode<ServerCommandSource> tvcregion = root.getChild("tvcregion");
+        TestHelper.check(ctx, step, tvcregion != null, "/tvcregion isn't registered");
+        TestHelper.check(ctx, step, tvcregion.getChild("get") != null, "/tvcregion get is missing");
+        for (String removed : List.of("set", "add", "remove", "clear")) {
+            TestHelper.check(ctx, step, tvcregion.getChild(removed) == null, "/tvcregion " + removed + " still exists");
+        }
+        ctx.complete();
     }
     //endregion
 

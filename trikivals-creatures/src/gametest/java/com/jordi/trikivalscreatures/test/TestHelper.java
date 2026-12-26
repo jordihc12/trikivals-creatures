@@ -1,7 +1,7 @@
 package com.jordi.trikivalscreatures.test;
 
 import com.jordi.trikivalscreatures.world.region.ChunkRegions;
-import com.jordi.trikivalscreatures.world.region.RegionAttachments;
+import com.jordi.trikivalscreatures.world.region.RegionSpawns;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnGroup;
 import net.minecraft.server.command.ServerCommandSource;
@@ -53,12 +53,14 @@ public final class TestHelper {
             return new BlockPos(x, this.world.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z), z);
         }
 
+        /** The chunk's region data, as spawning sees it (the region map). */
         public ChunkRegions regions() {
-            return RegionAttachments.get(this.chunk);
+            return RegionSpawns.regionsAt(this.world, this.surface());
         }
 
+        /** Tags the chunk in memory only ({@link RegionSpawns#setChunkForTesting}); the next /reload drops it. */
         public void set(ChunkRegions regions) {
-            RegionAttachments.set(this.chunk, regions);
+            RegionSpawns.setChunkForTesting(this.world.getRegistryKey(), this.pos().x, this.pos().z, regions);
         }
 
         /** Runs a command (without the slash) as an op standing in this chunk. Errors go nowhere (silent). */
@@ -80,13 +82,14 @@ public final class TestHelper {
         int x = FIRST_CHUNK_X + 2 * NEXT.getAndIncrement();
         world.setChunkForced(x, CHUNK_Z, true);
         WorldChunk chunk = world.getChunk(x, CHUNK_Z);
-        RegionAttachments.set(chunk, ChunkRegions.EMPTY);
-        return new Claim(world, chunk);
+        Claim claim = new Claim(world, chunk);
+        claim.set(ChunkRegions.EMPTY);
+        return claim;
     }
 
     /** Cleans a claimed chunk: region data removed, no longer force-loaded. */
     public static void release(Claim claim) {
-        RegionAttachments.set(claim.chunk(), ChunkRegions.EMPTY);
+        claim.set(ChunkRegions.EMPTY);
         ChunkPos pos = claim.pos();
         claim.world().setChunkForced(pos.x, pos.z, false);
     }

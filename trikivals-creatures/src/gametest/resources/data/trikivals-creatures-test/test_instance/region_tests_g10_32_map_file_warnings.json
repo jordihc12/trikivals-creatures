@@ -1,6 +1,6 @@
 {
   "type": "minecraft:function",
-  "function": "trikivals-creatures-test:region_tests_g10_11_add_twice_remove_missing",
+  "function": "trikivals-creatures-test:region_tests_g10_32_map_file_warnings",
   "environment": "minecraft:default",
   "structure": "minecraft:empty",
   "max_ticks": 100

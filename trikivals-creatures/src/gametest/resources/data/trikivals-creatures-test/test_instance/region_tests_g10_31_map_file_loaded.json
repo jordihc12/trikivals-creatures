@@ -1,6 +1,6 @@
 {
   "type": "minecraft:function",
-  "function": "trikivals-creatures-test:region_tests_g10_10_unknown_ids_refused",
+  "function": "trikivals-creatures-test:region_tests_g10_31_map_file_loaded",
   "environment": "minecraft:default",
   "structure": "minecraft:empty",
   "max_ticks": 100

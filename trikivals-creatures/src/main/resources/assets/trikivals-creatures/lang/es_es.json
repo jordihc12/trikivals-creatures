@@ -35,12 +35,6 @@
   "message.trikivals-creatures.storage.upgraded": "Almacenaje mejorado: %s de %s páginas",
   "message.trikivals-creatures.storage.not_empty": "Vacía el almacenaje antes de quitarlo",
 
-  "command.trikivals-creatures.tvcregion.unknown_region": "Región desconocida '%s' (no está en regions.json). Añádela allí y usa /reload.",
-  "command.trikivals-creatures.tvcregion.unknown_subregion": "Subregión desconocida '%s' (no está en regions.json). Añádela allí y usa /reload.",
-  "command.trikivals-creatures.tvcregion.set": "Chunk %s: %s",
-  "command.trikivals-creatures.tvcregion.already_has": "Este chunk ya tiene la subregión '%s'",
-  "command.trikivals-creatures.tvcregion.not_in_chunk": "Este chunk no tiene la subregión '%s'",
-  "command.trikivals-creatures.tvcregion.cleared": "Chunk %s: datos de región eliminados",
   "command.trikivals-creatures.tvcregion.get": "Chunk %s: %s",
   "command.trikivals-creatures.tvcregion.no_creatures": "  Aquí no aparece ninguna de nuestras criaturas",
   "command.trikivals-creatures.tvcregion.none": "sin datos de región",

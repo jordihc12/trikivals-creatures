@@ -28,11 +28,13 @@ public final class DatapackSpawns {
     /**
      * The creature rows to start from when a world is opened. Until the tool has saved this world once (no
      * {@code datapacks/tvc-regions}), the entries the game itself last loaded (listed by the mod in the creature
-     * file: its own example files and every data pack merged) are the truth. After that, the tool's datapack is
+     * file: its own example files and every data pack merged) are the truth. After that, the tool's datapack
+     * ({@code tvc-regions.zip}, or the {@code tvc-regions} folder of older versions) is
      * complete (every creature, {@code "replace": true}), so the world's datapacks are read.
      */
     public static DatapackSpawns forWorld(Path world, CreatureCatalog creatures) {
-        if (!creatures.spawnsListed || Files.isDirectory(world.resolve("datapacks").resolve("tvc-regions"))) return read(world);
+        if (!creatures.spawnsListed || Files.isDirectory(world.resolve("datapacks").resolve("tvc-regions"))
+                || Files.isRegularFile(world.resolve("datapacks").resolve("tvc-regions.zip"))) return read(world);
         DatapackSpawns out = new DatapackSpawns();
         for (Map.Entry<String, List<Map<String, Object>>> c : creatures.loadedSpawns.entrySet()) {
             for (Map<String, Object> e : c.getValue()) {

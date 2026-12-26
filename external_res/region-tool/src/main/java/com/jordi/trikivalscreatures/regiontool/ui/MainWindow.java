@@ -1,6 +1,7 @@
 package com.jordi.trikivalscreatures.regiontool.ui;
 
 import com.jordi.trikivalscreatures.regiontool.data.CreatureCatalog;
+import com.jordi.trikivalscreatures.regiontool.data.DatapackMap;
 import com.jordi.trikivalscreatures.regiontool.data.DatapackRegions;
 import com.jordi.trikivalscreatures.regiontool.data.DatapackSpawns;
 import com.jordi.trikivalscreatures.regiontool.data.RegionCatalog;
@@ -8,7 +9,6 @@ import com.jordi.trikivalscreatures.regiontool.data.Settings;
 import com.jordi.trikivalscreatures.regiontool.edit.WorldModel;
 import com.jordi.trikivalscreatures.regiontool.save.Backups;
 import com.jordi.trikivalscreatures.regiontool.save.DatapackWriter;
-import com.jordi.trikivalscreatures.regiontool.save.WorldLock;
 import com.jordi.trikivalscreatures.regiontool.save.WorldSaver;
 import com.jordi.trikivalscreatures.regiontool.world.ChunkTags;
 import com.jordi.trikivalscreatures.regiontool.world.Dimension;
@@ -166,6 +166,7 @@ public final class MainWindow extends JFrame {
         map.setOnSelection(chunkPanel::show);
         map.setOnHover(this::hover);
         map.setOnZoom(() -> zoomLabel.setText(Texts.t("status.zoom", map.zoomLabel())));
+        map.setOnAreaTooBig(() -> setStatus("status.areaTooBig"));
         map.setOnNoBrush(() -> setStatus("status.noBrush"));
         for (RegionListPanel l : new RegionListPanel[]{regionList, subregionList}) {
             l.setOnVisibility(map::refreshOverlay);
@@ -1079,9 +1080,12 @@ public final class MainWindow extends JFrame {
         return e == null ? id : e.name;
     }
 
-    /** True when the datapack built from the lists differs from the one read or saved (names, creature rows). */
+    /**
+     * True when the datapack built from the lists differs from the one read or saved in names or creature rows (the
+     * region map is counted as chunks).
+     */
     private boolean datapackDirty() {
-        return model != null && !DatapackWriter.build(model).equals(model.datapackBaseline);
+        return model != null && !DatapackWriter.withoutMap(DatapackWriter.build(model)).equals(DatapackWriter.withoutMap(model.datapackBaseline));
     }
 
     private boolean anythingPending() {
@@ -1117,14 +1121,12 @@ public final class MainWindow extends JFrame {
 
     // ---- saving (step 3) ----
 
-    /** File > Save: checks the lock, shows the summary, backs up and writes in the background; then {@code then}. */
+    /**
+     * File > Save: shows the summary, backs up and writes tvc-regions.zip in the background, then says where the zip
+     * is and how to put it on a server; then {@code then}. The world may be open in Minecraft: no chunk is written.
+     */
     private void save(Runnable then) {
         if (model == null) return;
-        if (WorldLock.inUse(model.save.folder)) {
-            JOptionPane.showMessageDialog(this, Texts.t("save.locked"), Texts.t("save.title"), JOptionPane.WARNING_MESSAGE);
-            takeFocusBack();
-            return;
-        }
         WorldSaver.Plan plan = WorldSaver.plan(model);
         Object[] options = {Texts.t("save.button"), Texts.t("dialog.cancel")};
         int a = JOptionPane.showOptionDialog(this, summary(plan), Texts.t("save.title"), JOptionPane.YES_NO_OPTION,
@@ -1153,8 +1155,7 @@ public final class MainWindow extends JFrame {
             @Override
             protected void process(List<String> steps) {
                 String s = steps.get(steps.size() - 1);
-                line.setText(s.startsWith("region ") ? Texts.t("save.progress.region", s.substring(7))
-                        : Texts.t("save.progress." + s));
+                line.setText(Texts.t("save.progress." + s));
             }
 
             @Override
@@ -1164,13 +1165,13 @@ public final class MainWindow extends JFrame {
                     get();
                     model.markSaved(plan.datapack());
                     setStatus("status.saved", plan.chunkCount(), plan.spawnFiles());
+                    if (then == null) showSaved(plan);
                     takeFocusBack();
                     if (then != null) then.run();
                 } catch (Exception e) {
                     Throwable c = e.getCause() != null ? e.getCause() : e;
                     c.printStackTrace();
-                    String msg = c instanceof WorldSaver.LockedException ? Texts.t("save.locked")
-                            : c instanceof WorldSaver.SaveException se && se.restored ? Texts.t("save.failedRestored", c.getMessage())
+                    String msg = c instanceof WorldSaver.SaveException se && se.restored ? Texts.t("save.failedRestored", c.getMessage())
                             : Texts.t("save.failed", String.valueOf(c.getMessage()));
                     JOptionPane.showMessageDialog(MainWindow.this, msg, Texts.t("save.title"), JOptionPane.ERROR_MESSAGE);
                     takeFocusBack();
@@ -1182,34 +1183,64 @@ public final class MainWindow extends JFrame {
 
     /** The text of the save summary pop-up. */
     private String summary(WorldSaver.Plan p) {
-        StringBuilder b = new StringBuilder(Texts.t("save.summary.head", model.save.name)).append("\n");
-        if (p.chunkCount() > 0) {
+        StringBuilder b = new StringBuilder(Texts.t("save.summary.head", model.save.name, DatapackWriter.ZIP)).append("\n");
+        if (!p.taggedPerDimension().isEmpty()) {
             StringBuilder dims = new StringBuilder();
-            for (Map.Entry<String, Integer> d : p.filesPerDimension().entrySet()) {
+            int total = 0;
+            for (Map.Entry<String, Integer> d : p.taggedPerDimension().entrySet()) {
                 if (dims.length() > 0) dims.append(", ");
-                Dimension dim = null;
-                for (int i = 0; i < dimensionBox.getItemCount(); i++) if (dimensionBox.getItemAt(i).id().equals(d.getKey())) dim = dimensionBox.getItemAt(i);
-                dims.append(dim != null && dim.textKey() != null ? Texts.t(dim.textKey()) : d.getKey()).append(' ').append(d.getValue());
+                dims.append(dimensionName(d.getKey())).append(' ').append(d.getValue());
+                total += d.getValue();
             }
-            b.append("\u2022 ").append(Texts.t("save.summary.chunks", p.chunkCount(), p.regions().size(), dims)).append("\n");
+            b.append("\u2022 ").append(Texts.t("save.summary.map", total, dims, p.chunkCount())).append("\n");
         } else {
-            b.append("\u2022 ").append(Texts.t("save.summary.noChunks")).append("\n");
+            b.append("\u2022 ").append(Texts.t("save.summary.noMap")).append("\n");
         }
         long regions = 0, subregions = 0;
         for (RegionCatalog.Entry e : model.catalog.entries(RegionCatalog.Kind.REGION)) if (e.chunkCount > 0) regions++;
         for (RegionCatalog.Entry e : model.catalog.entries(RegionCatalog.Kind.SUBREGION)) if (e.chunkCount > 0) subregions++;
         b.append("\u2022 ").append(Texts.t("save.summary.list", regions, subregions)).append("\n");
         b.append("\u2022 ").append(Texts.t("save.summary.spawns", p.spawnFiles())).append("\n");
+        if (p.oldFolder()) b.append("\n").append(Texts.t("save.summary.oldFolder")).append("\n");
         if (!p.foreign().isEmpty()) {
             b.append("\n").append(Texts.t("save.summary.foreign")).append("\n");
             for (DatapackWriter.Foreign f : p.foreign()) b.append("   ").append(f.label()).append("\n");
         }
         if (!model.creatures.present) b.append("\n").append(Texts.t("save.summary.noCreatureFile")).append("\n");
-        else if (!model.creatures.spawnsListed && !java.nio.file.Files.isDirectory(DatapackWriter.packFolder(model.save.folder))) {
+        else if (!model.creatures.spawnsListed && !DatapackWriter.exists(model.save.folder)) {
             b.append("\n").append(Texts.t("save.summary.noModSpawns")).append("\n");
         }
         b.append("\n").append(Texts.t("save.summary.backup", Backups.KEEP));
         return b.toString();
+    }
+
+    /** A dimension's name as the dimension list shows it ("Overworld"), or its id. */
+    private String dimensionName(String id) {
+        for (int i = 0; i < dimensionBox.getItemCount(); i++) {
+            Dimension d = dimensionBox.getItemAt(i);
+            if (d.id().equals(id)) return d.textKey() != null ? Texts.t(d.textKey()) : id;
+        }
+        return id;
+    }
+
+    /**
+     * After a save from File > Save: where tvc-regions.zip is and how to put it on a server (upload it into the
+     * world's datapacks folder, then /reload), with a button that opens the folder.
+     */
+    private void showSaved(WorldSaver.Plan p) {
+        Object[] options = {Texts.t("saved.openFolder"), Texts.t("dialog.ok")};
+        int a = JOptionPane.showOptionDialog(this, Texts.t("saved.text", p.zip().toAbsolutePath()), Texts.t("saved.title"),
+                JOptionPane.YES_NO_OPTION, JOptionPane.INFORMATION_MESSAGE, null, options, options[1]);
+        if (a == 0) openFolder(p.zip().getParent());
+    }
+
+    /** Opens a folder in the system's file browser (Explorer on Windows). */
+    private void openFolder(Path folder) {
+        try {
+            if (java.awt.Desktop.isDesktopSupported()) java.awt.Desktop.getDesktop().open(folder.toFile());
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, folder.toAbsolutePath().toString(), Texts.t("saved.title"), JOptionPane.INFORMATION_MESSAGE);
+        }
     }
 
     /** File > Backups. */
@@ -1231,9 +1262,6 @@ public final class MainWindow extends JFrame {
         if (a != 0) return;
         try {
             WorldSaver.restore(model.save.folder, b);
-        } catch (WorldSaver.LockedException e) {
-            JOptionPane.showMessageDialog(this, Texts.t("save.locked"), Texts.t("backups.title"), JOptionPane.WARNING_MESSAGE);
-            return;
         } catch (Exception e) {
             e.printStackTrace();
             JOptionPane.showMessageDialog(this, Texts.t("restore.failed", String.valueOf(e.getMessage())), Texts.t("backups.title"), JOptionPane.ERROR_MESSAGE);
@@ -1346,6 +1374,9 @@ public final class MainWindow extends JFrame {
     }
 
 
+    /** Chunks with old chunk-stored tags imported by the last world opened (shown in the status bar). */
+    private volatile int importedChunks;
+
     /** Opens a save: scans every dimension in the background, then shows the first one (Overworld). */
     public void openWorld(Path folder) {
         openWorld(folder, null, null);
@@ -1373,12 +1404,21 @@ public final class MainWindow extends JFrame {
                 DatapackRegions names = DatapackRegions.read(folder);
                 CreatureCatalog creatures = CreatureCatalog.read(folder);
                 DatapackSpawns spawns = DatapackSpawns.forWorld(folder, creatures);
+                DatapackMap regionMap = DatapackMap.read(folder);
                 for (String w : names.warnings) System.err.println("[datapack] " + w);
                 for (String w : spawns.warnings) System.err.println("[datapack] " + w);
-                RegionCatalog catalog = RegionCatalog.build(WorldModel.worldIds(out.values()), WorldModel.worldCounts(out.values()),
+                for (String w : regionMap.warnings) System.err.println("[datapack] " + w);
+                // worlds tagged before the region map (chunk data): imported as unsaved changes
+                Map<String, Map<Long, com.jordi.trikivalscreatures.regiontool.world.ChunkTags>> old =
+                        regionMap.found ? Map.of() : WorldModel.chunkTags(out);
+                List<Map<Long, com.jordi.trikivalscreatures.regiontool.world.ChunkTags>> all = new java.util.ArrayList<>(regionMap.dimensions.values());
+                all.addAll(old.values());
+                RegionCatalog catalog = RegionCatalog.build(WorldModel.worldIds(all), WorldModel.worldCounts(regionMap.dimensions.values()),
                         names, spawns, creatures, Settings.dataFolder().resolve("library.json"));
                 catalog.save();
-                return new WorldModel(save, out, catalog, creatures);
+                WorldModel m = new WorldModel(save, out, regionMap.dimensions, catalog, creatures);
+                importedChunks = m.importChanges(old);
+                return m;
             }
 
             @Override
@@ -1415,7 +1455,8 @@ public final class MainWindow extends JFrame {
                         chunks += di.getValue().chunks.size();
                         tagged += model.tagged(di.getKey()).size();
                     }
-                    if (model.creatures.present) setStatus("status.loaded", model.save.name, chunks, model.indexes.size(), tagged);
+                    if (importedChunks > 0) setStatus("status.loadedOldTags", model.save.name, importedChunks);
+                    else if (model.creatures.present) setStatus("status.loaded", model.save.name, chunks, model.indexes.size(), tagged);
                     else setStatus("status.loadedNoCreatures", model.save.name, chunks, model.indexes.size(), tagged);
                     map.setTool(MapPanel.Tool.SELECT);
                     selectTool.setSelected(true);
