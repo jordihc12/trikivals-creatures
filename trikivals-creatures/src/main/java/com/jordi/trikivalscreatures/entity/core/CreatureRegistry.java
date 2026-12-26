@@ -1,5 +1,7 @@
 package com.jordi.trikivalscreatures.entity.core;
 
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnRestriction;
@@ -17,8 +19,7 @@ import java.util.Map;
 
 /**
  * The factory: turns a {@link CreatureDefinition} into a registered EntityType with its default
- * attributes, and later registers its spawn rules. Our creatures never use biome spawn lists: where they
- * spawn comes from region data on chunks ({@code world.region}).
+ * attributes, and later adds its natural spawns.
  */
 public final class CreatureRegistry {
     private static final Map<EntityType<?>, CreatureDefinition<?>> DEFINITIONS = new HashMap<>();
@@ -30,7 +31,8 @@ public final class CreatureRegistry {
             if (rules == null) {
                 return;
             }
-            // Block-level rules only (checked for every natural spawn); no biome spawn lists
+            BiomeModifications.addSpawn(BiomeSelectors.includeByKey(rules.biomes()),
+                    this.definition.spawnGroup(), this.type, rules.weight(), rules.minGroup(), rules.maxGroup());
             SpawnRestriction.register(this.type, rules.location(), rules.heightmap(), rules.predicate());
         }
     }
@@ -55,7 +57,7 @@ public final class CreatureRegistry {
         return type;
     }
 
-    /** Registers the spawn rules of every registered creature. Call it once from ModEntityGeneration. */
+    /** Adds the natural spawns of every registered creature. Call it once from ModEntityGeneration. */
     public static void registerSpawns() {
         for (Entry<?> entry : ENTRIES) {
             entry.registerSpawn();

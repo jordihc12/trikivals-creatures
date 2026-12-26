@@ -1,0 +1,9 @@
+{
+  "command.trikivals-creatures.tvcregion.get": "Chunk %s: %s",
+  "command.trikivals-creatures.tvcregion.no_creatures": "  Aquí no aparece ninguna de nuestras criaturas",
+  "command.trikivals-creatures.tvcregion.none": "sin datos de región",
+  "command.trikivals-creatures.tvcregion.no_region": "sin región",
+  "command.trikivals-creatures.tvcregion.blocked": "no aparece (peso 0)",
+  "command.trikivals-creatures.tvcregion.spawn_line": "peso %s, grupo %s-%s, variantes: %s",
+  "command.trikivals-creatures.tvcregion.biome_rule": "regla de bioma"
+}

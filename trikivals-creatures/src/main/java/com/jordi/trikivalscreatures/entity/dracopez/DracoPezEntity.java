@@ -48,6 +48,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldAccess;
+import net.minecraft.world.biome.BiomeKeys;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -121,9 +122,9 @@ public class DracoPezEntity extends ModWaterAnimalCreature implements Bucketable
                             // Splashes while swimming near the surface, like vanilla fish
                             .swim(SoundEvents.ENTITY_FISH_SWIM)
                             .build())
-                    // Spawns in water at least 2 blocks deep (see canSpawn), groups of 1-3 by default. Where and how
-                    // often: data/trikivals-creatures/region_spawns/dracopez.json (by region / subregion)
-                    .spawnRules(SpawnLocationTypes.IN_WATER, DracoPezEntity::canSpawn, 1, 3)
+                    // Warm waters and the water of lush caves (where glow berries grow), at least 2 blocks deep
+                    .spawnRules(SpawnLocationTypes.IN_WATER, DracoPezEntity::canSpawn, 6, 1, 3,
+                            BiomeKeys.WARM_OCEAN, BiomeKeys.LUKEWARM_OCEAN, BiomeKeys.DEEP_LUKEWARM_OCEAN, BiomeKeys.LUSH_CAVES)
                     .build();
 
     /** Pieces (order matters for right click: dye first, then bucket, then breeding). */

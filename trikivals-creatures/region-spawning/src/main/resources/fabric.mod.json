@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "trikivals-region-spawning",
+	"version": "${version}",
+	"name": "TrikiVals Region Spawning",
+	"description": "Hace que las criaturas de TrikiVals Creatures aparezcan por regiones en lugar de por biomas.",
+	"authors": [
+		"Jordi",
+		"TrikiVals_"
+	],
+	"license": "CC0-1.0",
+	"environment": "*",
+	"icon": "assets/trikivals-region-spawning/icon.png",
+	"entrypoints": {
+		"main": [
+			"com.jordi.trikivalsregionspawning.TrikiValsRegionSpawning"
+		]
+	},
+	"mixins": [
+		"trikivals-region-spawning.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.18.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*",
+		"trikivals-creatures": ">=${min_creatures}"
+	}
+}

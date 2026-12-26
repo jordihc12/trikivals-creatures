@@ -4,9 +4,9 @@ import com.jordi.trikivalscreatures.TrikiValsCreatures;
 import com.jordi.trikivalscreatures.entity.core.CreatureDefinition;
 import com.jordi.trikivalscreatures.entity.core.CreatureHost;
 import com.jordi.trikivalscreatures.entity.core.CreatureTrait;
+import com.jordi.trikivalscreatures.entity.core.SpawnVariantSource;
 import com.jordi.trikivalscreatures.entity.core.TraitSpec;
 import com.jordi.trikivalscreatures.entity.core.trait.CreatureVariant;
-import com.jordi.trikivalscreatures.world.region.RegionSpawns;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.SpawnReason;
@@ -36,8 +36,8 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 
 /**
- * Each entity is one variant of an enum: picked when it spawns (on a natural spawn from the variants listed in its
- * region spawn entry, otherwise by biome), inherited from a parent
+ * Each entity is one variant of an enum: picked when it spawns (by biome, unless a {@link SpawnVariantSource} lists
+ * the variants of a natural spawn), inherited from a parent
  * when born (with an optional rare mutation), synced to the client and saved.
  * The attribute multipliers of the variant's {@link VariantData} are applied automatically, as a saved
  * attribute modifier that always matches the current variant (also for {@code /summon ... {Variant:N}}
@@ -91,7 +91,7 @@ public final class VariantTrait<E extends MobEntity, V extends Enum<V> & Creatur
         }
     }
 
-    /** The spec of a VariantTrait; also tells which variant names a creature has (checked by region spawn files). */
+    /** The spec of a VariantTrait; also tells which variant names a creature has (used by TrikiVals Region Spawning). */
     public static final class Spec<E extends MobEntity, V extends Enum<V> & CreatureVariant> implements TraitSpec<E> {
         private final Config<E, V> config;
 
@@ -109,7 +109,7 @@ public final class VariantTrait<E extends MobEntity, V extends Enum<V> & Creatur
             builder.add(this.config.key, 0);
         }
 
-        /** Lowercase names of all the variants (as written in region spawn files). */
+        /** Lowercase names of all the variants (as written in data files). */
         public List<String> variantNames() {
             List<String> names = new ArrayList<>();
             for (V variant : this.config.variants.values()) {
@@ -218,19 +218,16 @@ public final class VariantTrait<E extends MobEntity, V extends Enum<V> & Creatur
     }
 
     /**
-     * Natural spawn: the variants listed in the region spawn entry that counts for this chunk (equal chance each).
-     * Null when the entry lists none (or it isn't a natural spawn): then the biome rule is used.
+     * Natural spawn: one of the variants the {@link SpawnVariantSource} lists for this position (equal chance each).
+     * Null when there's no source, it lists none, or it isn't a natural spawn: then the biome rule is used.
      */
-    private @Nullable V pickForRegion(ServerWorldAccess world, SpawnReason reason) {
-        if (reason != SpawnReason.NATURAL && reason != SpawnReason.CHUNK_GENERATION) {
-            return null;
-        }
-        RegionSpawns.Resolved resolved = RegionSpawns.resolve(this.entity.getType(), world, this.entity.getBlockPos());
-        if (resolved == null || resolved.variants().isEmpty()) {
+    private @Nullable V pickFromSource(ServerWorldAccess world, SpawnReason reason) {
+        SpawnVariantSource source = SpawnVariantSource.get();
+        if (source == null || (reason != SpawnReason.NATURAL && reason != SpawnReason.CHUNK_GENERATION)) {
             return null;
         }
         List<V> possible = new ArrayList<>();
-        for (String name : resolved.variants()) {
+        for (String name : source.variantsAt(this.entity.getType(), world, this.entity.getBlockPos())) {
             V variant = this.config.variants.byName(name);
             if (variant != null) possible.add(variant);
         }
@@ -241,8 +238,8 @@ public final class VariantTrait<E extends MobEntity, V extends Enum<V> & Creatur
     //region HOOKS
     @Override
     public void onInitialize(E entity, ServerWorldAccess world, SpawnReason reason) {
-        V fromRegion = this.pickForRegion(world, reason);
-        this.assign(fromRegion != null ? fromRegion : this.pickForBiome(world));
+        V fromSource = this.pickFromSource(world, reason);
+        this.assign(fromSource != null ? fromSource : this.pickForBiome(world));
     }
 
     @Override

@@ -8,3 +8,6 @@ pluginManagement {
 		gradlePluginPortal()
 	}
 }
+
+// TrikiVals Region Spawning: the add-on mod (region spawning instead of biomes), built as its own jar
+include 'region-spawning'

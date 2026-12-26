@@ -1,7 +1,8 @@
 # TrikiVals Creatures: rules for Claude
 
 Fabric mod for Minecraft 1.21.11 (Java 21). The mod is in `trikivals-creatures/`; working files that
-don't ship with the mod are in `external_res/`. Changes per version: `CHANGELOG.md` / `CHANGELOG.es.md`.
+don't ship with the mod are in `external_res/`. A second mod, TrikiVals Region Spawning, is the Gradle subproject
+`trikivals-creatures/region-spawning/` (own version `region_spawning_version`, own changelogs in that folder). Changes per version: `CHANGELOG.md` / `CHANGELOG.es.md`.
 
 ## Git workflow (must follow)
 
@@ -73,6 +74,11 @@ The user may not know git: explain every conflict in plain words, without git ja
 5. After the merge, `.github/workflows/release.yml` tags `v<version>` and publishes the GitHub release with
    the jar and the changelog section (English, then Spanish). Check it with `gh release view v<version>`.
    Tags are never moved or deleted.
+
+**TrikiVals Region Spawning** is released the same way, separately: branch `release/region-spawning-v<version>`,
+`region_spawning_version` in `trikivals-creatures/gradle.properties`, the changelogs in `region-spawning/`, tag
+`region-spawning-v<version>`. Before releasing it, set `region_spawning_min_creatures` to the oldest released
+TrikiVals Creatures that works with it. `0.0.0` means never released (first release: `1.0.0`).
 
 **Patch release from a fix branch** (when the user wants a fix published on its own): on the `fix/...`
 branch, set the next patch version (`X.Y.Z` -> `X.Y.(Z+1)` after the newest release tag, same Minecraft

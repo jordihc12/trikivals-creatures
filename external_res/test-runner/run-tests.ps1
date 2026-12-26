@@ -23,7 +23,7 @@
   the bench mod, and copies the bench's template world. Close Prism first. Then exits.
 
 .PARAMETER SkipBuild
-  Use the jars already in trikivals-creatures\build\libs instead of running "gradlew build testsJar".
+  Use the jars already built (build\libs and region-spawning\build\libs) instead of running "gradlew build testsJar".
 #>
 param(
     [string[]] $Preset = @('region'),
@@ -47,6 +47,7 @@ $RunnerDir = $PSScriptRoot                                   # ...\external_res\
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $RunnerDir) # ...\Minecraft_Modding\trikivals-creatures
 $ProjectDir = Join-Path $RepoRoot 'trikivals-creatures'
 $LibsDir = Join-Path $ProjectDir 'build\libs'
+$AddonLibsDir = Join-Path $ProjectDir 'region-spawning\build\libs'
 
 if (-not $PrismExe) {
     # portable copies first (Jordi's: Desktop\MINECRAFT\PrismLauncher-Windows-MinGW-w64-Portable-<version>), then installed ones
@@ -153,7 +154,9 @@ if (-not $SkipBuild -and -not $DryRun) {
 
 $ModJar = Get-ChildItem $LibsDir -Filter 'trikivals-creatures-*.jar' -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -notmatch '-(sources|dev)\.jar$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-$TestsJar = Join-Path $LibsDir 'tvc-tests.jar'
+$AddonJar = Get-ChildItem $AddonLibsDir -Filter 'trikivals-region-spawning-*.jar' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notmatch '-(sources|dev)\.jar$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$TestsJar = Join-Path $AddonLibsDir 'tvc-tests.jar'
 
 # ------------------------------------------------------------------ preflight
 $GameDir = Game-Dir $InstanceDir
@@ -169,7 +172,8 @@ else {
     if (-not (Test-Path (Join-Path $SavesDir "$TemplateWorld\level.dat"))) { $problems += "template world '$TemplateWorld' not found in $SavesDir (see README)" }
 }
 if (-not $ModJar) { $problems += "no trikivals-creatures-*.jar in $LibsDir (build the mod)" }
-if (-not (Test-Path $TestsJar)) { $problems += "no tvc-tests.jar in $LibsDir (gradlew testsJar)" }
+if (-not $AddonJar) { $problems += "no trikivals-region-spawning-*.jar in $AddonLibsDir (build the mod)" }
+if (-not (Test-Path $TestsJar)) { $problems += "no tvc-tests.jar in $AddonLibsDir (gradlew testsJar)" }
 
 if ($problems) {
     Write-Host "Cannot start:" -ForegroundColor Red
@@ -229,9 +233,10 @@ function Write-Utf8NoBom([string] $path, [string] $text) {
 }
 
 function Prepare-Launch([string] $outDir) {
-    # mods: exactly this TrikiVals build + tvc-tests.jar
+    # mods: exactly this build of both TrikiVals mods + tvc-tests.jar
     Get-ChildItem $ModsDir -File | Where-Object { $_.Name -match '^(trikivals|tvc-tests)' } | Remove-Item -Force
     Copy-Item $ModJar.FullName (Join-Path $ModsDir 'trikivals-creatures.jar') -Force
+    Copy-Item $AddonJar.FullName (Join-Path $ModsDir 'trikivals-region-spawning.jar') -Force
     Copy-Item $TestsJar (Join-Path $ModsDir 'tvc-tests.jar') -Force
     # fresh world
     $world = Join-Path $SavesDir 'tvctest'
@@ -250,6 +255,7 @@ function Prepare-Launch([string] $outDir) {
         "tag.session=$Session",
         "tag.git_branch=$Branch",
         "tag.mod_jar=$($ModJar.Name)",
+        "tag.addon_jar=$($AddonJar.Name)",
         "tag.mod_sha256=$ModSha",
         "tag.tests_sha256=$TestsSha"
     )

@@ -52,7 +52,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: trikivals-creatures-jar
-          path: trikivals-creatures/build/libs/*.jar
+          path: |
+            trikivals-creatures/build/libs/*.jar
+            trikivals-creatures/region-spawning/build/libs/*.jar
           if-no-files-found: ignore
 
       - name: Publish results to ci-results branch
@@ -60,7 +62,7 @@ jobs:
         run: |
           mkdir ci-out
           cp build.log build.status datagen.log datagen.status datagen.diff models-report.md models.status ci-out/
-          cp trikivals-creatures/build/libs/*.jar ci-out/ 2>/dev/null || true
+          cp trikivals-creatures/build/libs/*.jar trikivals-creatures/region-spawning/build/libs/*.jar ci-out/ 2>/dev/null || true
           cd ci-out
           echo "${GITHUB_SHA} ${GITHUB_REF_NAME}" > COMMIT
           git init -q

@@ -11,6 +11,13 @@ Lo nuevo se apunta en *Unreleased* (sin publicar) al fusionarlo en `main`; al pu
 
 ## [Unreleased]
 
+### Cambios
+- DracoPez: desaparece como los peces del juego, salvo si se ha soltado desde un cubo o tiene nombre.
+
+### Desarrollo
+- La aparición por regiones es un mod aparte, TrikiVals Region Spawning, con sus propias versiones y su propio
+  registro de cambios (`trikivals-creatures/region-spawning/`).
+
 ## [2.0.1-1.21.11] - 2026-12-18
 
 ### Corregido

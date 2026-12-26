@@ -11,7 +11,6 @@ import com.jordi.trikivalscreatures.items.ModItemGroups;
 import com.jordi.trikivalscreatures.items.ModItems;
 import com.jordi.trikivalscreatures.sound.ModSounds;
 import com.jordi.trikivalscreatures.world.gen.ModEntityGeneration;
-import com.jordi.trikivalscreatures.world.region.RegionSpawning;
 import net.fabricmc.api.ModInitializer;
 
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
@@ -37,7 +36,6 @@ public class TrikiValsCreatures implements ModInitializer {
         ModItems.registerModItems();
         ModScreenHandlers.registerScreenHandlers();
         ModEntityGeneration.addSpawns();
-        RegionSpawning.register();
         ModSounds.registerSounds();
 	}
 

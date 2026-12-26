@@ -6,7 +6,7 @@ report and quits. Claude analyses the results folder. Design: `claude/automated-
 
 Pieces:
 - `trikivals-creatures/src/gametest/` - the tests (GameTests, scenes, session driver, test-only data). Built into
-  `build/libs/tvc-tests.jar` by `.\gradlew.bat testsJar` (run in the `trikivals-creatures\trikivals-creatures`
+  `region-spawning/build/libs/tvc-tests.jar` by `.\gradlew.bat testsJar` (run in the `trikivals-creatures\trikivals-creatures`
   folder; in PowerShell the `.\` is needed). Never part of the release jar.
 - `external_res/test-runner/run-tests.ps1` - this runner.
 - `external_res/test-runner/results/<session>/` - output (git-ignored).
@@ -46,11 +46,11 @@ powershell -ExecutionPolicy Bypass -File .\run-tests.ps1 -Preset region -DryRun 
 powershell -ExecutionPolicy Bypass -File .\run-tests.ps1 -Preset region           # builds, then runs (~10 min)
 ```
 
-Options: `-Preset region,all`, `-SkipBuild` (use the jars already in `build\libs`), `-NoScreenshots`,
+Options: `-Preset region,all`, `-SkipBuild` (use the jars already built), `-NoScreenshots`,
 `-TimeoutMinutes 30`, `-PrismExe <path>` / `-PrismData <path>` if Prism isn't found, `-Instance <name>`.
 
-What it does: `.\gradlew.bat build testsJar` in `trikivals-creatures` -> the newest `trikivals-creatures-*.jar` and
-`tvc-tests.jar` into the instance's mods -> fresh copy of the template world as `tvctest` -> writes
+What it does: `.\gradlew.bat build testsJar` in `trikivals-creatures` -> the newest `trikivals-creatures-*.jar`,
+`trikivals-region-spawning-*.jar` and `tvc-tests.jar` into the instance's mods -> fresh copy of the template world as `tvctest` -> writes
 `tvctest/control.properties` -> `prismlauncher --launch tvc-test` -> waits for `done.properties` (retries once on a
 crash or timeout) -> copies the game's `latest.log` into the results. The PC is kept awake while it runs. Don't
 touch the game window; watching is fine. Ctrl+C stops the script (close the game by hand then).

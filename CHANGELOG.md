@@ -11,6 +11,13 @@ New work goes under *Unreleased* when it's merged into `main`; a release moves i
 
 ## [Unreleased]
 
+### Changed
+- DracoPez: despawns like vanilla fish, except once let out of a bucket or named.
+
+### Development
+- Region spawning is its own mod, TrikiVals Region Spawning, with its own versions and changelog
+  (`trikivals-creatures/region-spawning/`).
+
 ## [2.0.1-1.21.11] - 2026-12-18
 
 ### Fixed

@@ -12,9 +12,11 @@ import net.minecraft.entity.attribute.DefaultAttributeContainer;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -32,13 +34,14 @@ import java.util.function.Supplier;
 public final class CreatureDefinition<E extends MobEntity> {
 
     /**
-     * Natural spawning rules that stay in Java: where in a block a creature can appear and its default group size.
-     * Where and how often it spawns (region, subregion, weight) comes from its region spawn file
-     * ({@code data/<namespace>/region_spawns/<creature>.json}, see {@code world.region.RegionSpawns}).
+     * Natural spawning rules: where in a block a creature can appear, its default group size, and the biomes and
+     * weight used by vanilla biome spawning. The TrikiVals Region Spawning mod, when installed, removes the biome
+     * spawns and places the creature by region instead (it keeps the block rules and the default group size).
      */
     public record SpawnRules<E extends MobEntity>(SpawnLocation location, Heightmap.Type heightmap,
                                                   SpawnRestriction.SpawnPredicate<E> predicate,
-                                                  int minGroup, int maxGroup) {}
+                                                  int weight, int minGroup, int maxGroup,
+                                                  List<RegistryKey<Biome>> biomes) {}
 
     private record TrackedDefault<T>(TrackedData<T> key, T value) {
         void addTo(DataTracker.Builder builder) {
@@ -225,18 +228,18 @@ public final class CreatureDefinition<E extends MobEntity> {
         }
 
         /**
-         * Lets the creature spawn naturally (with the definition's spawn group). Only the block-level rules live here:
-         * {@code location} (on ground / in water), {@code canSpawn} (blocks, light, water depth) and the default group
-         * size. Regions, subregions and weights come from {@code region_spawns/<creature>.json}; without matching
-         * region data on a chunk the creature never spawns there.
+         * Lets the creature spawn naturally (with the definition's spawn group) in the given biomes.
+         * {@code location} (on ground / in water) and {@code canSpawn} (blocks, light, water depth) are the
+         * block-level rules; they and the group size still apply when region spawning replaces the biomes.
          */
-        public Builder<E> spawnRules(SpawnLocation location, SpawnRestriction.SpawnPredicate<E> canSpawn,
-                                     int minGroup, int maxGroup) {
+        @SafeVarargs
+        public final Builder<E> spawnRules(SpawnLocation location, SpawnRestriction.SpawnPredicate<E> canSpawn,
+                                           int weight, int minGroup, int maxGroup, RegistryKey<Biome>... biomes) {
             if (minGroup < 1 || maxGroup < minGroup) {
                 throw new IllegalArgumentException(this.id + ": bad default group size " + minGroup + "-" + maxGroup);
             }
             this.spawnRules = new SpawnRules<>(location, Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, canSpawn,
-                    minGroup, maxGroup);
+                    weight, minGroup, maxGroup, List.of(biomes));
             return this;
         }
 

@@ -18,6 +18,9 @@ Mod de criaturas con comportamientos y apariciones propios, construidas con un s
 | **DracoPez** | Pez bioluminiscente con aletas que se pueden teñir. Cada ejemplar tiene su propio tamaño, se puede coger con un cubo y se acerca a quien lleva bayas luminosas. |
 | **Palgaster** | Montura con varios pelajes que se puede ensillar y montar. |
 
+### TrikiVals Region Spawning
+Mod complementario (necesita TrikiVals Creatures). Si está instalado, las criaturas aparecen por **región y sub-región** (pintadas con la Region Tool) en lugar de por bioma, en todos los mundos. Solo hace falta en el servidor (o en tu juego si juegas solo). Tiene sus propias versiones: [registro de cambios](trikivals-creatures/region-spawning/CHANGELOG.es.md).
+
 ## EXTERNAL_RES
 Recursos de trabajo que no van dentro del mod:
 
